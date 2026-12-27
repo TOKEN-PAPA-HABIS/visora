@@ -127,6 +127,25 @@ test("a brand has a limited number of product photos", async () => {
   await upload();
 });
 
+test("a removed product makes room for another photo", async () => {
+  const { client, upload, checked, photos } = await seller();
+  const id = await upload();
+  const { id: _, ...row } = (await db.query.media.findFirst({ where: { id } }))!;
+  await db.insert(media).values(Array.from({ length: MAX_PRODUCT_PHOTOS - 1 }, () => row));
+  const { id: productId } = await client.product.create({
+    name: "Kopi Susu",
+    priceIdr: null,
+    photoMediaId: id,
+  });
+  await checked(id, []);
+  await expect(upload()).rejects.toMatchObject({ code: "TOO_MANY_PRODUCT_PHOTOS" });
+
+  // The photo passed, so it stays for the designs that show it.
+  await client.product.remove({ productId });
+  expect(await photos()).toContain(id);
+  await upload();
+});
+
 test("a photo belongs to one product", async () => {
   const { client, upload } = await seller();
   const [first, second] = [await upload(), await upload()];
