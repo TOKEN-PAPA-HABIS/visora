@@ -26,14 +26,21 @@ import { RemoveProductDialog } from "./remove-product-dialog";
 
 const POLL_MS = 3000;
 
-type FormDialogState =
-  | { open: false }
-  | { open: true; product: Product | null; focusPhoto: boolean };
+/** Closing a dialog only changes `open`, so its text stays the same while it fades out. */
+type FormDialogState = { open: boolean; product: Product | null; focusPhoto: boolean };
+type RemoveDialogState = { open: boolean; product: Product | null };
 
 export function ProductManager() {
   const t = useTranslations("products");
-  const [formDialog, setFormDialog] = useState<FormDialogState>({ open: false });
-  const [removing, setRemoving] = useState<Product | null>(null);
+  const [formDialog, setFormDialog] = useState<FormDialogState>({
+    open: false,
+    product: null,
+    focusPhoto: false,
+  });
+  const [removeDialog, setRemoveDialog] = useState<RemoveDialogState>({
+    open: false,
+    product: null,
+  });
 
   const { data, isPending, refetch, isFetching } = useQuery(
     orpc.product.list.queryOptions({
@@ -48,7 +55,7 @@ export function ProductManager() {
     <main className="mx-auto flex w-full max-w-5xl flex-1 flex-col gap-6 p-4 sm:p-6">
       <header className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex flex-col gap-1">
-          <h1 className="text-lg font-semibold text-foreground">{t("title")}</h1>
+          <h1 className="text-base font-semibold text-foreground">{t("title")}</h1>
           <p className="text-xs text-muted-foreground">
             {data
               ? t("subtitleWithCount", { count: data.length, max: MAX_PRODUCT_PHOTOS })
@@ -111,7 +118,7 @@ export function ProductManager() {
                   onReplacePhoto={(item) =>
                     setFormDialog({ open: true, product: item, focusPhoto: true })
                   }
-                  onRemove={(item) => setRemoving(item)}
+                  onRemove={(item) => setRemoveDialog({ open: true, product: item })}
                 />
               </div>
             </li>
@@ -121,18 +128,15 @@ export function ProductManager() {
 
       <ProductFormDialog
         open={formDialog.open}
-        product={formDialog.open ? formDialog.product : null}
-        focusPhoto={formDialog.open ? formDialog.focusPhoto : false}
-        onOpenChange={(open) => {
-          if (!open) setFormDialog({ open: false });
-        }}
+        product={formDialog.product}
+        focusPhoto={formDialog.focusPhoto}
+        onOpenChange={(open) => setFormDialog((current) => ({ ...current, open }))}
       />
 
       <RemoveProductDialog
-        product={removing}
-        onOpenChange={(open) => {
-          if (!open) setRemoving(null);
-        }}
+        open={removeDialog.open}
+        product={removeDialog.product}
+        onOpenChange={(open) => setRemoveDialog((current) => ({ ...current, open }))}
       />
     </main>
   );

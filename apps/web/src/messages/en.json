@@ -211,7 +211,7 @@
     "status": {
       "checking": "Checking…",
       "passed": "Passed",
-      "rejected": "Needs another photo"
+      "rejected": "Did not pass"
     },
     "rejected": {
       "title": "Photo did not pass the check",
@@ -258,7 +258,7 @@
         "photoRequired": "Choose a product photo first.",
         "nameRequired": "Enter a product name.",
         "nameTooLong": "Use at most {max} characters.",
-        "priceInvalid": "Enter a whole number greater than 0.",
+        "priceInvalid": "Enter a price above 0 without cents, for example 25000 or 25,000.",
         "priceTooHigh": "Price can be at most {max}."
       }
     },

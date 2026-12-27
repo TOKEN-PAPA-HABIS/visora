@@ -22,9 +22,11 @@ import { orpc } from "@/utils/orpc";
 import { toProductServerError } from "./upload-product-photo";
 
 export function RemoveProductDialog({
+  open,
   product,
   onOpenChange,
 }: {
+  open: boolean;
   product: Product | null;
   onOpenChange: (open: boolean) => void;
 }) {
@@ -45,11 +47,11 @@ export function RemoveProductDialog({
 
   return (
     <Dialog
-      open={product !== null}
-      onOpenChange={(open) => {
+      open={open}
+      onOpenChange={(nextOpen) => {
         if (remove.isPending) return;
-        if (!open) remove.reset();
-        onOpenChange(open);
+        if (!nextOpen) remove.reset();
+        onOpenChange(nextOpen);
       }}
     >
       <DialogContent closeLabel={t("dialog.close")}>

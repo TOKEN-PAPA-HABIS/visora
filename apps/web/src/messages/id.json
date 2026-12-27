@@ -211,7 +211,7 @@
     "status": {
       "checking": "Sedang dicek…",
       "passed": "Lolos",
-      "rejected": "Perlu diganti"
+      "rejected": "Tidak lolos cek"
     },
     "rejected": {
       "title": "Foto belum lolos pengecekan",
@@ -258,7 +258,7 @@
         "photoRequired": "Pilih foto produk dulu.",
         "nameRequired": "Nama produk belum diisi.",
         "nameTooLong": "Nama produk maksimal {max} karakter.",
-        "priceInvalid": "Harga harus berupa angka lebih dari 0.",
+        "priceInvalid": "Tulis harga lebih dari 0 tanpa sen, misalnya 25000 atau 25.000.",
         "priceTooHigh": "Harga maksimal {max}."
       }
     },

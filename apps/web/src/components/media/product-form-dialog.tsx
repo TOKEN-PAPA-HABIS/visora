@@ -66,6 +66,8 @@ export function ProductFormDialog({
   const queryClient = useQueryClient();
 
   const fileInputRef = useRef<HTMLInputElement>(null);
+  /** The chosen file once it is uploaded, so saving again after an error does not upload it twice. */
+  const uploadedRef = useRef<{ file: File; mediaId: string } | null>(null);
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [photoError, setPhotoError] = useState<PhotoError | null>(null);
@@ -87,7 +89,11 @@ export function ProductFormDialog({
     mutationFn: async ({ name, priceIdr }: { name: string; priceIdr: number | null }) => {
       let photoMediaId: string | undefined;
       if (selectedFile) {
-        photoMediaId = await uploadProductPhoto(selectedFile);
+        if (uploadedRef.current?.file !== selectedFile) {
+          const mediaId = await uploadProductPhoto(selectedFile);
+          uploadedRef.current = { file: selectedFile, mediaId };
+        }
+        photoMediaId = uploadedRef.current.mediaId;
       }
 
       if (product) {
@@ -223,6 +229,8 @@ export function ProductFormDialog({
     >
       <DialogContent
         closeLabel={t("dialog.close")}
+        // Not `autoFocus`: the dialog could then not return the focus to the button that opened it.
+        initialFocus={() => document.getElementById(focusPhoto ? PHOTO_TRIGGER_ID : "name")}
         className="max-h-[calc(100svh-2rem)] overflow-y-auto sm:max-w-120"
       >
         <DialogHeader>
@@ -307,7 +315,6 @@ export function ProductFormDialog({
                     id={PHOTO_TRIGGER_ID}
                     type="button"
                     variant="outline"
-                    autoFocus={focusPhoto}
                     aria-invalid={photoError ? true : undefined}
                     aria-describedby={photoMessageId}
                     onClick={() => fileInputRef.current?.click()}
@@ -344,7 +351,6 @@ export function ProductFormDialog({
                   label={t("form.nameLabel")}
                   placeholder={t("form.namePlaceholder")}
                   maxLength={80}
-                  autoFocus={!focusPhoto}
                 />
               )}
             </form.Field>

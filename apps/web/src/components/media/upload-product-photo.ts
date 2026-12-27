@@ -72,15 +72,20 @@ export type PriceParseResult =
   | { ok: true; value: number | null }
   | { ok: false; reason: "invalid" | "tooHigh" };
 
-/** Parses an optional rupiah input like "25000" or "25.000" into whole rupiah or null. */
+/** Whole rupiah, with or without one kind of thousands separator: "25000", "25.000", "25,000". */
+const WHOLE_RUPIAH = /^(\d+|[1-9]\d{0,2}((\.\d{3})+|(,\d{3})+|(\s\d{3})+))$/;
+
+/**
+ * Parses an optional price into whole rupiah, or null when it is empty. Anything else that has a
+ * separator is refused: dropping the comma of "25.000,00" would store a price 100 times too high.
+ */
 export function parsePriceIdr(raw: string): PriceParseResult {
   const trimmed = raw.trim();
   if (!trimmed) return { ok: true, value: null };
 
-  const normalized = trimmed.replaceAll(/[.,\s]/g, "");
-  if (!/^\d+$/.test(normalized)) return { ok: false, reason: "invalid" };
+  if (!WHOLE_RUPIAH.test(trimmed)) return { ok: false, reason: "invalid" };
 
-  const value = Number(normalized);
+  const value = Number(trimmed.replaceAll(/\D/g, ""));
   if (!Number.isSafeInteger(value) || value <= 0) return { ok: false, reason: "invalid" };
   if (value > MAX_PRICE_IDR) return { ok: false, reason: "tooHigh" };
 

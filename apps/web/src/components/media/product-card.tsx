@@ -37,7 +37,7 @@ export function ProductCard({
     <Card className="gap-0 py-0">
       <div className="relative aspect-[4/3] w-full overflow-hidden border-b bg-muted">
         <img src={product.photo.url} alt={product.name} className="size-full object-contain p-2" />
-        <div className="absolute top-2.5 right-2.5">
+        <div className="absolute top-2 left-2">
           <PhotoCheckBadge status={check.status} />
         </div>
       </div>
