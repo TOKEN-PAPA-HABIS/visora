@@ -35,7 +35,7 @@ function parseUploadId(uploadId: string): Upload | null {
   return parsed.success ? { kind: parsed.data[0], id: parsed.data[1] } : null;
 }
 
-/** The most files of a kind that a **Brand** can have, and the error for one more. */
+/** The most files of a kind that a **Brand** can have (see `countMedia`), and the error for one more. */
 const limits = {
   past_post: { max: MAX_PAST_POSTS, code: "TOO_MANY_PAST_POSTS" },
   product_photo: { max: MAX_PRODUCT_PHOTOS, code: "TOO_MANY_PRODUCT_PHOTOS" },
@@ -54,7 +54,7 @@ const temporaryKey = (brandId: string, { kind, id }: Upload) =>
 
 /**
  * How many files of a kind count towards the limit. A checked product photo without a **Product**
- * does not: a removed **Product** can leave its photo behind, and the user has no way to delete it.
+ * does not: a removed **Product** leaves a passed photo behind, and the user no longer sees it.
  */
 export async function countMedia(
   db: Pick<Database, "select">,
