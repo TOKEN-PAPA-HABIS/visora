@@ -1,3 +1,5 @@
+import { isDeepStrictEqual } from "node:util";
+
 import type { Session } from "@visora/auth";
 import type { Database } from "@visora/db";
 import { agentRun, agentStep, approval } from "@visora/db/schema/agent";
@@ -273,7 +275,11 @@ export const brandKitRouter = {
       context.placeholder ? placeholder.brandKitState(context.placeholder) : currentState(context),
     ),
 
-  /** Starts an **Agent run** that proposes a **Brand kit**. Also retries after a failed run. */
+  /**
+   * Starts an **Agent run** that proposes a **Brand kit**. Also starts over after a failed run, and
+   * after a paused one: `agentRun.resume` goes on with the files the agent already read, this reads
+   * the files the brand has now.
+   */
   startReading: protectedProcedure
     .errors(pickErrors("BRAND_REQUIRED", "FILES_MISSING", "READ_ACTIVE", "BRAND_KIT_APPROVED"))
     .output(startedRunSchema)
@@ -284,11 +290,20 @@ export const brandKitRouter = {
       if (!owner) throw errors.BRAND_REQUIRED();
       return context.db.transaction(async (tx) => {
         await lockBrand(tx, owner.id);
-        const { state } = await findState(tx, owner.id);
-        if (state === "approved") throw errors.BRAND_KIT_APPROVED();
-        if (state !== "upload" && state !== "failed") throw errors.READ_ACTIVE();
+        const current = await findState(tx, owner.id);
+        if (current.state === "approved") throw errors.BRAND_KIT_APPROVED();
+        if (current.state === "reading" || current.state === "review") throw errors.READ_ACTIVE();
         const { missing } = await findMissingFiles(tx, owner.id);
         if (missing.length > 0) throw errors.FILES_MISSING({ data: { missing } });
+        if (current.state === "paused") {
+          const ended = await tx
+            .update(agentRun)
+            .set({ status: "failed" })
+            .where(and(eq(agentRun.id, current.run.id), eq(agentRun.status, "paused")))
+            .returning({ id: agentRun.id });
+          // Another tab resumed it in the meantime.
+          if (ended.length === 0) throw errors.READ_ACTIVE();
+        }
         return startRun(context, tx, owner.id);
       });
     }),
@@ -317,7 +332,7 @@ export const brandKitRouter = {
 
   /**
    * Saves changes on the proposed version. On an approved version it creates the next one, already
-   * approved, so send all changes in one call there.
+   * approved, so send all changes in one call there. Without a change it returns the current one.
    */
   save: protectedProcedure
     .errors(pickErrors("BRAND_KIT_NOT_CURRENT", "BRAND_KIT_INCOMPLETE", "MEDIA_NOT_FOUND"))
@@ -359,6 +374,14 @@ export const brandKitRouter = {
           return changed;
         }
 
+        // The same again is not a new version.
+        if (
+          Object.entries(values).every(([part, value]) =>
+            isDeepStrictEqual(value, kit[part as keyof typeof values]),
+          )
+        ) {
+          return kit;
+        }
         const missing = missingIn(values);
         if (missing.length > 0) throw errors.BRAND_KIT_INCOMPLETE({ data: { missing } });
         return createApproved(tx, owner.id, values);

@@ -28,7 +28,7 @@ export const errors = {
     message: "Reading needs a logo and enough past posts",
     data: z.object({ missing: z.array(requiredFileSchema) }),
   },
-  READ_ACTIVE: { status: 409, message: "The agent is reading, paused or waiting for an approval" },
+  READ_ACTIVE: { status: 409, message: "The agent is reading or waiting for an approval" },
   BRAND_KIT_APPROVED: { status: 409, message: "The brand already has an approved brand kit" },
   NO_PROPOSAL: { status: 409, message: "There is no proposed brand kit to read again" },
   REREAD_LIMIT: { status: 429, message: "No re-reads left today" },

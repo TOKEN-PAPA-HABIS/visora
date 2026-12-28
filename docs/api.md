@@ -43,7 +43,7 @@ startReading: protectedProcedure
   }),
 ```
 
-In the client, `isDefinedError(error)` from `@orpc/client` narrows it, and then `error.code` and `error.data` are typed. Translate the code; the message is for developers. Another user's row answers with the same "not found" code as a missing one.
+In the client, `isDefinedError(error)` from `@orpc/client` narrows it, and then `error.code` and `error.data` are typed. When it narrows to `never`, as it does for an `unknown` error or for the errors of several procedures together, use `error instanceof ORPCError && error.defined`. Translate the code; the message is for developers. Another user's row answers with the same "not found" code as a missing one.
 
 ## Placeholder data
 
