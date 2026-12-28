@@ -91,7 +91,7 @@
     "openingHome": "Membuka Beranda…",
     "saveFailed": "Kami tidak bisa menyimpan profil brand. Periksa koneksi internet, lalu coba lagi.",
     "actionFailed": "Belum berhasil. Periksa koneksi internet, lalu coba lagi.",
-    "filesMissing": "Unggah logo dan minimal 3 postingan dulu.",
+    "filesMissing": "Unggah logo dan minimal {count} postingan dulu.",
     "profile": {
       "title": "Tentang brand",
       "description": "Kami gunakan untuk menulis teks dan ide konten yang cocok untuk pelanggan Anda.",
@@ -197,7 +197,7 @@
       "left": "Sisa {left} dari {limit} kali hari ini.",
       "cancel": "Batal",
       "confirm": "Baca ulang",
-      "filesMissing": "Unggah logo dan minimal 3 postingan dulu, lalu baca ulang.",
+      "filesMissing": "Unggah logo dan minimal {count} postingan dulu, lalu baca ulang.",
       "limit": "Jatah baca ulang hari ini habis. Coba lagi besok, atau ubah bagian yang belum pas.",
       "failed": "Belum berhasil. Periksa koneksi internet, lalu coba lagi."
     },
@@ -348,6 +348,7 @@
     "HEIC": "Format HEIC belum didukung. Ubah ke JPG, lalu unggah ulang.",
     "FILE_TOO_BIG": "File lebih dari {size} MB. Perkecil dulu, lalu unggah ulang.",
     "UNSUPPORTED_FILE": "File ini tidak bisa dibaca. Pakai file gambar PNG, JPG, atau WEBP.",
+    "UNSUPPORTED_LOGO": "File ini tidak bisa dibaca. Pakai file PNG, JPG, WEBP, atau SVG.",
     "TOO_MANY_PAST_POSTS": "Sudah ada {max} postingan. Hapus salah satu dulu.",
     "unknown": "Unggahan terputus. Periksa koneksi internet, lalu coba lagi."
   },

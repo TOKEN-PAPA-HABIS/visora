@@ -1,7 +1,7 @@
 "use client";
 
-import { useQueryClient } from "@tanstack/react-query";
-import { MAX_UPLOAD_BYTES, type MediaFile } from "@visora/api/contracts/media";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import type { MediaFile } from "@visora/api/contracts/media";
 import { Alert, AlertTitle } from "@visora/ui/components/alert";
 import { FieldError } from "@visora/ui/components/field";
 import { Progress } from "@visora/ui/components/progress";
@@ -9,13 +9,13 @@ import { TriangleAlertIcon, UploadIcon } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useState } from "react";
 
-import { acceptFor, tryUpload } from "@/lib/upload-media";
+import { acceptFor, MAX_UPLOAD_MB, tryUpload } from "@/lib/upload-media";
 import { orpc } from "@/utils/orpc";
 
 import { Dropzone, FileButton } from "./file-inputs";
 import type { ChangeKit, KitDraft } from "./kit-draft";
 import { KitSection } from "./kit-section";
-import { useSaveErrorText } from "./use-save-kit";
+import { LOGO_CHANGE, useSaveErrorText } from "./use-save-kit";
 
 const tiles = ["logoOnDark", "logoOnLight"] as const;
 type Tile = (typeof tiles)[number];
@@ -28,14 +28,14 @@ function useLogoUpload(kind: "logo" | "logo_variant", save: (file: MediaFile) =>
   const [percent, setPercent] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  async function upload(file: File) {
+  async function uploadAndSave(file: File) {
     setError(null);
     setPercent(0);
     const result = await tryUpload(kind, file, {
       onProgress: (share) => setPercent(Math.floor(share * 100)),
     });
     if ("problem" in result) {
-      setError(tErrors(result.problem, { size: MAX_UPLOAD_BYTES / 1024 / 1024, max: 1 }));
+      setError(tErrors(result.problem, { size: MAX_UPLOAD_MB, max: 1 }));
     } else {
       // The files of step 2 are kept in the browser too.
       void queryClient.invalidateQueries({ queryKey: orpc.media.list.key() });
@@ -43,6 +43,13 @@ function useLogoUpload(kind: "logo" | "logo_variant", save: (file: MediaFile) =>
     }
     setPercent(null);
   }
+
+  const { mutate: upload } = useMutation({
+    mutationKey: LOGO_CHANGE,
+    mutationFn: uploadAndSave,
+    // Offline, it should fail and say so instead of waiting.
+    networkMode: "always",
+  });
 
   return { upload, percent, error };
 }
@@ -95,7 +102,7 @@ function FirstLogo({ onChange }: { onChange: ChangeKit }) {
         label={t("title")}
         accept={acceptFor("logo")}
         disabled={percent !== null}
-        onFiles={([file]) => file && void upload(file)}
+        onFiles={([file]) => file && upload(file)}
         className="min-h-22"
       >
         <UploadIcon className="size-3.5 text-muted-foreground" aria-hidden />
@@ -123,7 +130,7 @@ function LogoTile({ tile, draft, onChange }: { tile: Tile; draft: KitDraft; onCh
           label={t(`upload.${tile}`)}
           accept={accept}
           disabled={percent !== null}
-          onFiles={([file]) => file && void upload(file)}
+          onFiles={([file]) => file && upload(file)}
           className="h-22"
         >
           <UploadIcon className="size-3.5 text-muted-foreground" aria-hidden />
@@ -138,7 +145,7 @@ function LogoTile({ tile, draft, onChange }: { tile: Tile; draft: KitDraft; onCh
             size="sm"
             accept={accept}
             disabled={percent !== null}
-            onFile={(file) => void upload(file)}
+            onFile={(file) => upload(file)}
             aria-label={t(`replace.${tile}`)}
             className="text-foreground"
           >

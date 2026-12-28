@@ -1,7 +1,7 @@
 "use client";
 
 import { ORPCError } from "@orpc/client";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery } from "@tanstack/react-query";
 import { completeFontsSchema } from "@visora/api/contracts/brand";
 import { Button } from "@visora/ui/components/button";
 import { useTranslations } from "next-intl";
@@ -19,6 +19,7 @@ import { LogoSection } from "./logo-section";
 import { FRAME_HINT, FrameTitle, OnboardingFrame } from "./onboarding-frame";
 import { ToneSection } from "./tone-section";
 import { fileListOptions } from "./use-brand-uploads";
+import { useKitChanges, useReloadKit } from "./use-save-kit";
 
 /** Step 3 without the agent: the user fills in every part. Nothing is saved until the end. */
 export function ManualStep({
@@ -28,12 +29,14 @@ export function ManualStep({
   onApproved,
 }: {
   draft: KitDraft;
-  onDraftChange: (draft: KitDraft) => void;
+  /** Gets only the parts that change: a logo can arrive after the user has filled in more. */
+  onDraftChange: (parts: Partial<KitDraft>) => void;
   onBack: () => void;
   onApproved: (version: number) => void;
 }) {
   const t = useTranslations("onboarding");
-  const queryClient = useQueryClient();
+  const reload = useReloadKit();
+  const { uploading } = useKitChanges();
   // The logo of step 2 serves until the user picks another one.
   const uploaded = useQuery(fileListOptions("logo")).data?.[0] ?? null;
   const draft: KitDraft = {
@@ -47,18 +50,17 @@ export function ManualStep({
     orpc.brandKit.createManually.mutationOptions({
       onSuccess: ({ version }) => onApproved(version),
       onError: (error) => {
-        void queryClient.invalidateQueries({ queryKey: orpc.brandKit.current.key() });
+        void reload();
         const gone =
           error instanceof ORPCError && error.defined && error.code === "MEDIA_NOT_FOUND";
-        if (gone) onDraftChange({ ...filledIn, logoOnDark: null, logoOnLight: null });
+        if (gone) onDraftChange({ logoOnDark: null, logoOnLight: null });
         toast.error(t(gone ? "manual.logoGone" : "actionFailed"));
       },
     }),
   );
   const leaving = create.isPending || create.isSuccess;
 
-  // The caller only gives parts that changed, so nothing here can fail.
-  const change: ChangeKit = async (parts) => onDraftChange({ ...filledIn, ...parts });
+  const change: ChangeKit = async (parts) => onDraftChange(parts);
 
   function submit() {
     const { logoOnDark, logoOnLight, palette, tone } = draft;
@@ -82,11 +84,11 @@ export function ManualStep({
           {t("exit")}
         </Button>
       }
-      hint={missing}
+      hint={uploading ? t("upload.waiting") : missing}
       actions={
         <Button
           aria-describedby={FRAME_HINT}
-          disabled={!!missing}
+          disabled={!!missing || uploading}
           loading={leaving}
           onClick={submit}
         >

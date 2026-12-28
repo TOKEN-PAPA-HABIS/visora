@@ -5,6 +5,8 @@ import { useRef, useState } from "react";
 import { type UploadProblem, tryUpload } from "@/lib/upload-media";
 import { orpc } from "@/utils/orpc";
 
+import { useReloadKit } from "./use-save-kit";
+
 type BrandFileKind = "logo" | "past_post";
 
 /** A file that is not in **Media** yet: on its way, or refused. */
@@ -26,6 +28,7 @@ export const fileListOptions = (kind: BrandFileKind) =>
  */
 export function useBrandUploads() {
   const queryClient = useQueryClient();
+  const reloadKit = useReloadKit();
   const [pending, setPending] = useState<PendingUpload[]>([]);
   /** The server does not keep file names; these are the ones added since the page opened. */
   const [names, setNames] = useState<Record<string, string>>({});
@@ -66,7 +69,7 @@ export function useBrandUploads() {
     }
     // Also after cancelling: the file may have arrived just before.
     void queryClient.invalidateQueries({ queryKey });
-    void queryClient.invalidateQueries({ queryKey: orpc.brandKit.current.key() });
+    void reloadKit();
   }
 
   function start(kind: BrandFileKind, files: File[]) {

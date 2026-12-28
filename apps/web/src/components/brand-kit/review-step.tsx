@@ -1,9 +1,10 @@
 "use client";
 
 import { ORPCError } from "@orpc/client";
-import { useIsMutating, useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation } from "@tanstack/react-query";
 import type { Brand } from "@visora/api/contracts/brand";
 import { type BrandKitState, MAX_REREADS_PER_DAY } from "@visora/api/contracts/brand-kit";
+import { MIN_PAST_POSTS } from "@visora/api/contracts/media";
 import { Button } from "@visora/ui/components/button";
 import {
   Dialog,
@@ -30,7 +31,7 @@ import { KitPreview } from "./kit-preview";
 import { LogoSection } from "./logo-section";
 import { FRAME_HINT, FrameTitle, OnboardingFrame } from "./onboarding-frame";
 import { ToneSection } from "./tone-section";
-import { useSaveKit } from "./use-save-kit";
+import { useKitChanges, useReloadKit, useSaveKit } from "./use-save-kit";
 
 /** Step 3 when the proposal is ready: check it, change it and approve it. */
 export function ReviewStep({
@@ -45,16 +46,16 @@ export function ReviewStep({
   onApproved: (version: number) => void;
 }) {
   const t = useTranslations("onboarding");
-  const queryClient = useQueryClient();
   const missing = useMissingText(brandKit);
   const save = useSaveKit();
-  const saving = useIsMutating({ predicate: isSavingKit }) > 0;
+  const reload = useReloadKit();
+  const { changing, uploading } = useKitChanges();
 
   const approve = useMutation(
     orpc.approval.decide.mutationOptions({
       onSuccess: () => onApproved(brandKit.version),
       onError: () => {
-        void queryClient.invalidateQueries({ queryKey: orpc.brandKit.current.key() });
+        void reload();
         toast.error(t("actionFailed"));
       },
     }),
@@ -67,13 +68,17 @@ export function ReviewStep({
       step="kit"
       onBack={leaving ? undefined : onBack}
       className={KIT_WIDTH}
-      hint={missing ?? (rereadsLeft === 0 ? t("review.noRereads") : null)}
+      hint={
+        uploading
+          ? t("upload.waiting")
+          : (missing ?? (rereadsLeft === 0 ? t("review.noRereads") : null))
+      }
       actions={
         <>
-          <RereadDialog left={rereadsLeft} disabled={leaving} />
+          <RereadDialog left={rereadsLeft} disabled={leaving || changing} />
           <Button
             aria-describedby={FRAME_HINT}
-            disabled={!!missing || saving}
+            disabled={!!missing || changing}
             loading={leaving}
             onClick={() => approve.mutate({ approvalId, decision: "approved" })}
           >
@@ -112,15 +117,11 @@ export function ReviewStep({
   );
 }
 
-const isSavingKit = ({ options }: { options: { scope?: { id: string } } }) =>
-  options.scope?.id === "brand-kit";
-
 /** "Baca ulang": the user agrees first, because their changes go with the old proposal. */
 function RereadDialog({ left, disabled }: { left: number; disabled: boolean }) {
   const t = useTranslations("onboarding.reread");
-  const queryClient = useQueryClient();
   const [open, setOpen] = useState(false);
-  const reload = () => queryClient.invalidateQueries({ queryKey: orpc.brandKit.current.key() });
+  const reload = useReloadKit();
 
   const reread = useMutation(
     orpc.brandKit.reread.mutationOptions({
@@ -131,7 +132,7 @@ function RereadDialog({ left, disabled }: { left: number; disabled: boolean }) {
         const code = error instanceof ORPCError && error.defined ? error.code : null;
         toast.error(
           code === "FILES_MISSING"
-            ? t("filesMissing")
+            ? t("filesMissing", { count: MIN_PAST_POSTS })
             : code === "REREAD_LIMIT"
               ? t("limit")
               : t("failed"),

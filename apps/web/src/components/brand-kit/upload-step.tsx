@@ -2,12 +2,7 @@
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type BrandKitState, missingFiles } from "@visora/api/contracts/brand-kit";
-import {
-  MAX_PAST_POSTS,
-  MAX_UPLOAD_BYTES,
-  MIN_PAST_POSTS,
-  type MediaFile,
-} from "@visora/api/contracts/media";
+import { MAX_PAST_POSTS, MIN_PAST_POSTS, type MediaFile } from "@visora/api/contracts/media";
 import { Alert, AlertTitle } from "@visora/ui/components/alert";
 import {
   Attachment,
@@ -27,16 +22,16 @@ import { useEffect, useState } from "react";
 import { toast } from "sonner";
 
 import { LoadError } from "@/components/load-error";
-import { acceptFor } from "@/lib/upload-media";
+import { acceptFor, MAX_UPLOAD_MB } from "@/lib/upload-media";
 import { orpc } from "@/utils/orpc";
 
 import { Dropzone, DropzoneIcon, FileButton } from "./file-inputs";
 import { FRAME_HINT, FrameTitle, OnboardingFrame } from "./onboarding-frame";
 import { type BrandUploads, fileListOptions, type PendingUpload } from "./use-brand-uploads";
+import { useReloadKit } from "./use-save-kit";
 import { useStartReading } from "./use-start-reading";
 
 const PAST_POSTS = "past-posts";
-const MAX_MB = MAX_UPLOAD_BYTES / 1024 / 1024;
 
 /** Step 2: the files the agent reads. */
 export function UploadStep({
@@ -64,7 +59,7 @@ export function UploadStep({
     ? missingFiles({ hasLogo: logos.data.length > 0, pastPostCount: posts.data.length })
     : [];
   // The agent already read the files; going on only opens what it made.
-  const alreadyRead = state === "review" || state === "paused";
+  const alreadyRead = state === "review";
 
   return (
     <OnboardingFrame
@@ -94,7 +89,7 @@ export function UploadStep({
         <FrameTitle title={t("upload.title")}>
           {t("upload.description", { count: MIN_PAST_POSTS })}
         </FrameTitle>
-        {state === "review" && (
+        {alreadyRead && (
           <Alert variant="info">
             <InfoIcon />
             <AlertTitle className="font-normal">{t("upload.alreadyRead")}</AlertTitle>
@@ -169,7 +164,9 @@ function LogoField({ logo, uploads }: { logo?: MediaFile; uploads: BrandUploads 
           className="min-h-20"
         >
           <DropText />
-          <p className="text-2xs text-muted-foreground">{t("logoFormats", { size: MAX_MB })}</p>
+          <p className="text-2xs text-muted-foreground">
+            {t("logoFormats", { size: MAX_UPLOAD_MB })}
+          </p>
         </Dropzone>
       )}
     </section>
@@ -179,6 +176,7 @@ function LogoField({ logo, uploads }: { logo?: MediaFile; uploads: BrandUploads 
 function PastPostsField({ posts, uploads }: { posts: MediaFile[]; uploads: BrandUploads }) {
   const t = useTranslations("onboarding.upload");
   const queryClient = useQueryClient();
+  const reloadKit = useReloadKit();
   const { queryKey } = fileListOptions("past_post");
   const pending = uploads.pending.filter(({ kind }) => kind === "past_post");
   const failed = pending.filter(({ problem }) => problem).length;
@@ -190,7 +188,7 @@ function PastPostsField({ posts, uploads }: { posts: MediaFile[]; uploads: Brand
       onSuccess: (_, { mediaId }) => {
         queryClient.setQueryData(queryKey, (files) => files?.filter(({ id }) => id !== mediaId));
         document.getElementById(PAST_POSTS)?.focus();
-        void queryClient.invalidateQueries({ queryKey: orpc.brandKit.current.key() });
+        void reloadKit();
       },
       onError: () => {
         toast.error(t("removeFailed"));
@@ -220,7 +218,7 @@ function PastPostsField({ posts, uploads }: { posts: MediaFile[]; uploads: Brand
         <DropzoneIcon />
         {full ? <p>{t("full", { max: MAX_PAST_POSTS })}</p> : <DropText />}
         <p className="text-2xs text-muted-foreground">
-          {t("postFormats", { min: MIN_PAST_POSTS, max: MAX_PAST_POSTS, size: MAX_MB })}
+          {t("postFormats", { min: MIN_PAST_POSTS, max: MAX_PAST_POSTS, size: MAX_UPLOAD_MB })}
         </p>
       </Dropzone>
       {uploads.refused > 0 && (
@@ -360,7 +358,7 @@ function PendingFile({
           role={problem ? "alert" : undefined}
         >
           {problem
-            ? tErrors(problem, { size: MAX_MB, max: MAX_PAST_POSTS })
+            ? tErrors(problem, { size: MAX_UPLOAD_MB, max: MAX_PAST_POSTS })
             : percent < 100
               ? t("sending", { size: fileSize(file.size), percent })
               : t("checking", { size: fileSize(file.size) })}

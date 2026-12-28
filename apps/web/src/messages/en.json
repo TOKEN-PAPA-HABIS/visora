@@ -91,7 +91,7 @@
     "openingHome": "Opening Home…",
     "saveFailed": "We could not save your brand profile. Check your internet connection, then try again.",
     "actionFailed": "That did not work. Check your internet connection, then try again.",
-    "filesMissing": "Upload a logo and at least 3 posts first.",
+    "filesMissing": "Upload a logo and at least {count} posts first.",
     "profile": {
       "title": "About your brand",
       "description": "We use this to write text and content ideas that suit your customers.",
@@ -197,7 +197,7 @@
       "left": "{left} of {limit} left today.",
       "cancel": "Cancel",
       "confirm": "Read again",
-      "filesMissing": "Upload a logo and at least 3 posts first, then read again.",
+      "filesMissing": "Upload a logo and at least {count} posts first, then read again.",
       "limit": "No re-reads left today. Try again tomorrow, or change the parts that are not right.",
       "failed": "That did not work. Check your internet connection, then try again."
     },
@@ -348,6 +348,7 @@
     "HEIC": "HEIC is not supported yet. Convert it to JPG, then upload it again.",
     "FILE_TOO_BIG": "This file is over {size} MB. Make it smaller, then upload it again.",
     "UNSUPPORTED_FILE": "We cannot read this file. Use a PNG, JPG or WEBP image.",
+    "UNSUPPORTED_LOGO": "We cannot read this file. Use a PNG, JPG, WEBP or SVG file.",
     "TOO_MANY_PAST_POSTS": "There are already {max} posts. Remove one first.",
     "unknown": "The upload was interrupted. Check your internet connection, then try again."
   },

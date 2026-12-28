@@ -13,9 +13,11 @@ type UploadTarget = Awaited<ReturnType<typeof client.media.requestUpload>>;
 /** For the `accept` of a file input. */
 export const acceptFor = (kind: UploadKind) => uploadTypes[kind].join(",");
 
+export const MAX_UPLOAD_MB = MAX_UPLOAD_BYTES / 1024 / 1024;
+
 /** What the server would refuse anyway, found before the upload starts. */
 export function findFileProblem(kind: UploadKind, file: File) {
-  if (!uploadTypes[kind].includes(file.type)) return "UNSUPPORTED_FILE";
+  if (!uploadTypes[kind].includes(file.type) || file.size === 0) return "UNSUPPORTED_FILE";
   if (file.size > MAX_UPLOAD_BYTES) return "FILE_TOO_BIG";
   return null;
 }
@@ -73,10 +75,11 @@ export type UploadProblem =
   | "HEIC"
   | "FILE_TOO_BIG"
   | "UNSUPPORTED_FILE"
+  | "UNSUPPORTED_LOGO"
   | "TOO_MANY_PAST_POSTS"
   | "unknown";
 
-/** Uploads a brand file. A failed upload gives a problem to show instead of an error. */
+/** Uploads a file. A failed upload gives a problem to show instead of an error. */
 export async function tryUpload(
   kind: UploadKind,
   file: File,
@@ -85,13 +88,19 @@ export async function tryUpload(
   const problem = findFileProblem(kind, file);
   // An iPhone makes these, and they are not a mistake of the user.
   if (problem === "UNSUPPORTED_FILE" && /\.hei[cf]$/i.test(file.name)) return { problem: "HEIC" };
-  if (problem) return { problem };
+  if (problem) return { problem: forKind(kind, problem) };
   try {
     return { media: await uploadMedia(kind, file, options) };
   } catch (error) {
-    return { problem: toUploadProblem(error) };
+    return { problem: forKind(kind, toUploadProblem(error)) };
   }
 }
+
+/** A logo may also be an SVG, so its message names other file types. */
+const forKind = (kind: UploadKind, problem: UploadProblem) =>
+  problem === "UNSUPPORTED_FILE" && uploadTypes[kind].includes("image/svg+xml")
+    ? "UNSUPPORTED_LOGO"
+    : problem;
 
 function toUploadProblem(error: unknown): UploadProblem {
   if (!(error instanceof ORPCError && error.defined)) return "unknown";

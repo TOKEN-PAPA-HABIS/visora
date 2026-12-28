@@ -1,6 +1,6 @@
 "use client";
 
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation } from "@tanstack/react-query";
 import type { BrandKitState } from "@visora/api/contracts/brand-kit";
 import { Button } from "@visora/ui/components/button";
 import {
@@ -17,6 +17,7 @@ import { toast } from "sonner";
 import { orpc } from "@/utils/orpc";
 
 import { FRAME_TITLE, OnboardingFrame } from "./onboarding-frame";
+import { useReloadKit } from "./use-save-kit";
 import { useStartReading } from "./use-start-reading";
 
 /** Step 3 when the agent could not finish reading. */
@@ -30,8 +31,7 @@ export function StoppedStep({
   onManual: () => void;
 }) {
   const t = useTranslations("onboarding");
-  const queryClient = useQueryClient();
-  const reload = () => queryClient.invalidateQueries({ queryKey: orpc.brandKit.current.key() });
+  const reload = useReloadKit();
 
   const start = useStartReading();
   const resume = useMutation(

@@ -17,6 +17,7 @@ import { focusFirstError } from "@/lib/focus-first-error";
 import { orpc } from "@/utils/orpc";
 
 import { FrameTitle, OnboardingFrame } from "./onboarding-frame";
+import { useReloadKit } from "./use-save-kit";
 
 const FORM = "profile-form";
 const { name, city, mainCustomer } = brandProfileSchema.shape;
@@ -26,12 +27,13 @@ export function ProfileStep({ brand, onNext }: { brand: Brand | null; onNext: ()
   const t = useTranslations("onboarding");
   const router = useRouter();
   const queryClient = useQueryClient();
+  const reloadKit = useReloadKit();
 
   const save = useMutation(
     orpc.brand.save.mutationOptions({
       onSuccess: (saved) => {
         queryClient.setQueryData(orpc.brand.get.queryKey(), saved);
-        return queryClient.invalidateQueries({ queryKey: orpc.brandKit.current.key() });
+        return reloadKit();
       },
     }),
   );

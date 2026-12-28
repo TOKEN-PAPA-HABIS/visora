@@ -8,12 +8,11 @@ import { Progress } from "@visora/ui/components/progress";
 import { Skeleton } from "@visora/ui/components/skeleton";
 import { useTranslations } from "next-intl";
 
-import { Swatch, SWATCHES } from "./color-section";
-import { ROW } from "./font-section";
+import { Swatch, SWATCH_GRID } from "./color-section";
 import { KIT_WIDTH, KitColumns } from "./kit-columns";
 import { emptyDraft } from "./kit-draft";
 import { KitPreview } from "./kit-preview";
-import { KitSection } from "./kit-section";
+import { KitSection, LABEL_ROW } from "./kit-section";
 import { LogoOnBackground } from "./logo-section";
 import { FRAME_HINT, FrameTitle, OnboardingFrame } from "./onboarding-frame";
 import { toneRows } from "./tone-section";
@@ -94,7 +93,7 @@ export function ReadingStep({
           </div>
         </KitSection>
         <KitSection title={tKit("colors.title")}>
-          <ul className={SWATCHES}>
+          <ul className={SWATCH_GRID}>
             {colors
               ? colors.slice(0, COLORS).map(({ hex }) => <Swatch key={hex} hex={hex} />)
               : Array.from({ length: COLORS }, (_, index) => (
@@ -119,7 +118,7 @@ function Placeholders({ labels }: { labels: string[] }) {
   return (
     <ul className="flex flex-col gap-3">
       {labels.map((label) => (
-        <li key={label} className={ROW}>
+        <li key={label} className={LABEL_ROW}>
           <span className="text-muted-foreground">{label}</span>
           <Skeleton className="h-4 w-40" />
         </li>

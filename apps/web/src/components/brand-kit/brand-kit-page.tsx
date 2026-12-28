@@ -1,6 +1,6 @@
 "use client";
 
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import type { BrandKitState } from "@visora/api/contracts/brand-kit";
 import { Spinner } from "@visora/ui/components/spinner";
 import { useTranslations } from "next-intl";
@@ -21,6 +21,7 @@ import { ReviewStep } from "./review-step";
 import { StoppedStep } from "./stopped-step";
 import { UploadStep } from "./upload-step";
 import { useBrandUploads } from "./use-brand-uploads";
+import { useReloadKit } from "./use-save-kit";
 
 const POLL_MS = 1500;
 
@@ -42,7 +43,7 @@ export function BrandKitPage({ appHeader }: { appHeader: React.ReactNode }) {
   const t = useTranslations("onboarding");
   const router = useRouter();
   const searchParams = useSearchParams();
-  const queryClient = useQueryClient();
+  const reload = useReloadKit();
   const uploads = useBrandUploads();
   const [draft, setDraft] = useState(emptyDraft);
   /** The step the user approved on. It stays until Home opens. */
@@ -57,6 +58,12 @@ export function BrandKitPage({ appHeader }: { appHeader: React.ReactNode }) {
   const current = finished ?? kit.data;
   const screen = current && findScreen(current, searchParams.get("step"));
   useFocusOnChange(screen);
+
+  // Here the address cannot choose the step. Left in place, it would hide what comes next.
+  const ignored = searchParams.has("step") && (screen === "reading" || screen === "approved");
+  useEffect(() => {
+    if (ignored) window.history.replaceState(null, "", "/brand-kit");
+  }, [ignored]);
 
   if (!current || !screen || brand.data === undefined) {
     return (
@@ -88,7 +95,7 @@ export function BrandKitPage({ appHeader }: { appHeader: React.ReactNode }) {
   function finish(version: number) {
     setFinished(current!);
     toast.success(t("approved.title"), { description: t("approved.text", { version }) });
-    void queryClient.invalidateQueries({ queryKey: orpc.brandKit.current.key() });
+    void reload();
     router.replace("/home");
   }
 
@@ -110,7 +117,7 @@ export function BrandKitPage({ appHeader }: { appHeader: React.ReactNode }) {
     return (
       <ManualStep
         draft={draft}
-        onDraftChange={setDraft}
+        onDraftChange={(parts) => setDraft((all) => ({ ...all, ...parts }))}
         onBack={() => open("upload")}
         onApproved={finish}
       />

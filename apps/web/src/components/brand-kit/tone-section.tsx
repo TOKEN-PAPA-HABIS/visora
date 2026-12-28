@@ -1,7 +1,7 @@
 "use client";
 
 import { revalidateLogic, useForm } from "@tanstack/react-form";
-import { type BrandTone, brandToneSchema } from "@visora/api/contracts/brand";
+import { type BrandTone, brandToneSchema, MAX_AVOID } from "@visora/api/contracts/brand";
 import { Field, FieldDescription, FieldError, FieldLabel } from "@visora/ui/components/field";
 import { Textarea } from "@visora/ui/components/textarea";
 import { useTranslations } from "next-intl";
@@ -10,14 +10,12 @@ import { z } from "zod";
 import { FormField } from "@/components/form-field";
 import { focusFirstError } from "@/lib/focus-first-error";
 
-import { ROW } from "./font-section";
 import type { ChangeKit } from "./kit-draft";
-import { EDIT_FORM, EditDialog, KitSection } from "./kit-section";
+import { EDIT_FORM, EditDialog, KitSection, LABEL_ROW } from "./kit-section";
 
 export const toneRows = ["tone", "address", "emoji", "avoid"] as const;
 const texts = ["tone", "address", "emoji"] as const;
 const MAX_LENGTH = brandToneSchema.shape.tone.maxLength ?? undefined;
-const MAX_AVOID = 10;
 
 export function ToneSection({
   tone,
@@ -50,7 +48,7 @@ export function ToneSection({
           const value =
             row === "avoid" ? tone?.avoid.join("; ") || (tone && t("nothing")) : tone?.[row];
           return (
-            <div key={row} className={ROW}>
+            <div key={row} className={LABEL_ROW}>
               <dt className="self-start text-muted-foreground">{t(`rows.${row}`)}</dt>
               <dd className={value ? undefined : "text-muted-foreground"}>{value || t("empty")}</dd>
             </div>

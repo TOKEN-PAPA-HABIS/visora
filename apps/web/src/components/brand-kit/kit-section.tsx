@@ -45,6 +45,9 @@ export function KitSection({
   );
 }
 
+/** The class of a label with its value beside it. */
+export const LABEL_ROW = "grid grid-cols-[4.5rem_minmax(0,1fr)] items-center";
+
 /** The `id` for the form in an `EditDialog`. Only one can be open. */
 export const EDIT_FORM = "edit-brand-kit";
 

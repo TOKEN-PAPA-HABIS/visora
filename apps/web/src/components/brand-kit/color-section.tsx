@@ -5,6 +5,7 @@ import {
   type PaletteInput,
   type PaletteRole,
   hexColorSchema,
+  paletteColorSchema,
   paletteRoles,
 } from "@visora/api/contracts/brand";
 import { isReadable } from "@visora/design-doc/contrast";
@@ -21,7 +22,8 @@ import { focusFirstError } from "@/lib/focus-first-error";
 import type { ChangeKit } from "./kit-draft";
 import { EDIT_FORM, EditDialog, KitSection } from "./kit-section";
 
-export const SWATCHES = "grid grid-cols-3 gap-3 sm:grid-cols-5";
+/** The class of the list around the colours. */
+export const SWATCH_GRID = "grid grid-cols-3 gap-3 sm:grid-cols-5";
 
 export function Swatch({ hex, name }: { hex: string; name?: string }) {
   return (
@@ -62,7 +64,7 @@ export function ColorSection({
         </EditDialog>
       }
     >
-      <ul className={SWATCHES}>
+      <ul className={SWATCH_GRID}>
         {paletteRoles.map((role) =>
           palette ? (
             <Swatch key={role} {...palette[role]} />
@@ -189,7 +191,7 @@ function ColorForm({
                           name={nameField.name}
                           aria-label={t("name")}
                           placeholder={t("namePlaceholder")}
-                          maxLength={40}
+                          maxLength={paletteColorSchema.shape.name.maxLength ?? undefined}
                           autoComplete="off"
                           value={nameField.state.value}
                           onBlur={nameField.handleBlur}

@@ -21,13 +21,10 @@ import { useTranslations } from "next-intl";
 import { useState } from "react";
 
 import type { ChangeKit } from "./kit-draft";
-import { EDIT_FORM, EditDialog, KitSection } from "./kit-section";
+import { EDIT_FORM, EditDialog, KitSection, LABEL_ROW } from "./kit-section";
 import { useSaveErrorText } from "./use-save-kit";
 
 const uses = ["heading", "body"] as const satisfies FontUse[];
-
-/** A label and its value, as in the font and the tone section. */
-export const ROW = "grid grid-cols-[4.5rem_minmax(0,1fr)] items-center gap-x-0";
 
 function fontStyle(id: FontId, use: FontUse) {
   const { name, weights } = getFont(id);
@@ -79,7 +76,7 @@ export function FontSection({
         {uses.map((use) => {
           const font = fonts[use];
           return (
-            <div key={use} className={ROW}>
+            <div key={use} className={LABEL_ROW}>
               <dt className="text-muted-foreground">{t(use)}</dt>
               <dd className="flex min-w-0 flex-col gap-2">
                 {open.includes(use) && (
