@@ -21,7 +21,7 @@ export const errors = {
   },
   UPLOAD_NOT_FOUND: { status: 404, message: "The upload expired or no file was sent" },
   MEDIA_NOT_FOUND: { status: 404, message: "No such file in this brand" },
-  MEDIA_IN_USE: { status: 409, message: "A brand kit version uses this file" },
+  MEDIA_IN_USE: { status: 409, message: "A brand kit version or a design uses this file" },
 
   FILES_MISSING: {
     status: 409,

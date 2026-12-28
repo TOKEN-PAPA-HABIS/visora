@@ -97,7 +97,17 @@ function drawShape({ x, y, width, height, radius, opacity, fade }: ShapeLayer, c
 type Point = { x: number; y: number };
 const point = (x: number, y: number): Point => ({ x, y });
 
-function drawImage({ x, y, width, height, fit }: ImageLayer, image: CanvasImageSource) {
+/** Follows the outline of a cut-out product, so that it suits any background. */
+const shadowOf = ({ source, height }: ImageLayer) =>
+  source.kind === "photo" && {
+    shadowColor: "#000000",
+    shadowOpacity: 0.4,
+    shadowBlur: height * 0.05,
+    shadowOffsetY: height * 0.025,
+  };
+
+function drawImage(layer: ImageLayer, image: CanvasImageSource) {
+  const { x, y, width, height, fit } = layer;
   const size = image as { naturalWidth?: number; naturalHeight?: number } & ImageBitmap;
   const natural = {
     width: size.naturalWidth || size.width,
@@ -112,6 +122,7 @@ function drawImage({ x, y, width, height, fit }: ImageLayer, image: CanvasImageS
       y: y + (height - h) / 2,
       width: w,
       height: h,
+      ...shadowOf(layer),
     });
   }
   const scale = Math.max(width / natural.width, height / natural.height);

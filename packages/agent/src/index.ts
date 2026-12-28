@@ -19,7 +19,7 @@ import type { Transaction } from "./run-state";
 
 export { createBackgrounds } from "./background";
 export { createBrandKitRun } from "./brand-kit";
-export { campaignRun } from "./campaign";
+export { createCampaignRun } from "./campaign";
 export { createCutouts } from "./cutout";
 export * from "./definition";
 export { type ImageConfig, createImageProvider } from "./image-provider";
@@ -39,7 +39,9 @@ export function createAgent({ db, model, definitions, log = console }: AgentDeps
   /** Ends the job's hold on the run, unless something else already changed the run's status. */
   async function stopRun(
     runId: string,
-    change: { status: "paused" | "failed"; error: AgentRunError } | { status: "waiting_approval" },
+    change:
+      | { status: "paused" | "failed"; error: AgentRunError }
+      | { status: "waiting_approval" | "done" },
   ) {
     await db
       .update(agentRun)
@@ -83,15 +85,12 @@ export function createAgent({ db, model, definitions, log = console }: AgentDeps
       const { decision, note, quickReasons } = decided;
       const facts = decision === "rejected" && (await definition.approval.whenRejected?.(context));
       const value = { decision, note, quickReasons, ...facts };
-      messages = [...messages, answer(waiting, { type: "json", value })];
-
-      if (decision === "approved" && definition.approval.endsRun) {
-        await db
-          .update(agentRun)
-          .set({ messages, status: "done" })
-          .where(and(eq(agentRun.id, runId), eq(agentRun.status, "running")));
-        return;
-      }
+      const next = decision === "approved" && (await definition.approval.whenApproved?.(context));
+      messages = [
+        ...messages,
+        answer(waiting, { type: "json", value }),
+        ...(next ? asStored(next) : []),
+      ];
     }
 
     // Saved before the model answers: these messages describe the database as it is now, and a tool
@@ -109,6 +108,7 @@ export function createAgent({ db, model, definitions, log = console }: AgentDeps
 
     while (true) {
       signal.throwIfAborted();
+      if (await definition.isDone?.(context)) return stopRun(runId, { status: "done" });
       if (countTurns(messages) >= definition.maxTurns) {
         return stopRun(runId, { status: "failed", error: "turn_limit" });
       }
@@ -125,7 +125,6 @@ export function createAgent({ db, model, definitions, log = console }: AgentDeps
           maxRetries: 3,
           abortSignal: signal,
         });
-        steps.throwIfRefused();
       } catch (error) {
         signal.throwIfAborted();
         log.error(`[agent] run ${runId}: a provider call failed: ${describeError(error)}`);
@@ -168,23 +167,26 @@ export function createAgent({ db, model, definitions, log = console }: AgentDeps
         }
       }
       const stopped = turn.toolCalls.length === 0;
-      // Nobody approved anything, so there is no result to call done.
-      const gaveUp = stopped && definition.approval.endsRun;
-      if (gaveUp) log.error(`[agent] run ${runId}: the model stopped before the approval`);
+      const gaveUp = stopped && !!definition.isDone;
+      if (gaveUp) log.error(`[agent] run ${runId}: the model stopped before the work was done`);
       if (gaveUp) failure ??= "unexpected";
-      const status = failure
-        ? "failed"
-        : subject
-          ? "waiting_approval"
-          : stopped
-            ? "done"
-            : "running";
+      // The model reads about the refusal when the run resumes, and calls that tool again.
+      const refused = steps.wasRefused();
+      const status = refused
+        ? "paused"
+        : failure
+          ? "failed"
+          : subject
+            ? "waiting_approval"
+            : stopped
+              ? "done"
+              : "running";
 
       // One transaction: the history, its last steps and the Approval appear together or not at all.
       const saved = await db.transaction(async (tx) => {
         const rows = await tx
           .update(agentRun)
-          .set({ messages, status, error: failure ?? null })
+          .set({ messages, status, error: refused ? "provider_quota" : (failure ?? null) })
           .where(and(eq(agentRun.id, runId), eq(agentRun.status, "running")))
           .returning({ id: agentRun.id });
         if (rows.length === 0) return false;
@@ -252,7 +254,7 @@ async function openStepLog(db: Database, runId: string, messages: ModelMessage[]
     .where(eq(agentStep.runId, runId));
   let seq = last?.seq ?? 0;
   let broken: { error: unknown } | undefined;
-  let refused: { error: unknown } | undefined;
+  let refused = false;
 
   const row = ({ toolCallId, toolName, input }: Call) => ({
     runId,
@@ -301,21 +303,19 @@ async function openStepLog(db: Database, runId: string, messages: ModelMessage[]
       try {
         output = await execute();
       } catch (error) {
-        if (isQuotaError(error)) refused ??= { error };
-        await finish("error", { error: describeError(error) });
-        throw error;
+        const problem = describeError(error);
+        await finish("error", { error: problem });
+        if (!isQuotaError(error)) throw error;
+        refused = true;
+        // The model reads this only after the run was resumed.
+        throw new Error(`${problem}. The run paused and goes on now: make this call again`);
       }
       await finish("ok", output);
       return output;
     },
 
-    /**
-     * A provider refused a tool for quota. The model cannot correct that, so the run pauses. The turn
-     * is not saved, and runs again on resume.
-     */
-    throwIfRefused() {
-      if (refused) throw refused.error;
-    },
+    /** A provider refused a tool for quota. The model cannot correct that, so the run pauses. */
+    wasRefused: () => refused,
 
     throwIfBroken() {
       if (broken) throw broken.error;

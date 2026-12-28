@@ -33,6 +33,8 @@ export const mediaKinds = [
   "product_photo",
   "place_photo",
   "past_post",
+  /** The brand's own copy of a generated background that one of its designs uses. */
+  "background",
   "asset_render",
 ] as const;
 export const mediaKindSchema = z.enum(mediaKinds);

@@ -60,11 +60,11 @@ const scene = (text: string) => ({ scene: text, width: 1080, height: 1350, palet
 
 test("the stub draws the brand's colours at the exact size, without a key", async () => {
   const provider = createImageProvider({ IMAGE_PROVIDER: "stub", IMAGE_MODEL: "any" });
-  const makeBackground = createBackgrounds({ db, storage: createMemoryStorage(), provider });
-  const image = await makeBackground(scene("A café table"));
+  const backgrounds = createBackgrounds({ db, storage: createMemoryStorage(), provider });
+  const image = await backgrounds.read(await backgrounds.make(scene("A café table")));
 
   expect(image).toMatchObject({ mime: "image/jpeg", width: 1080, height: 1350 });
-  const [r, g, b] = await sharp(image.bytes)
+  const [r, g, b] = await sharp(image!.bytes)
     .extract({ left: 300, top: 100, width: 1, height: 1 })
     .raw()
     .toBuffer();
@@ -73,9 +73,13 @@ test("the stub draws the brand's colours at the exact size, without a key", asyn
 
 test("Cloudflare gets the scene with the brand's colours and the rule against text", async () => {
   const { provider, requests } = cloudflare(answers(await picture()));
-  const makeBackground = createBackgrounds({ db, storage: createMemoryStorage(), provider });
-  const image = await makeBackground(scene("A quiet terrace"));
-  expect(image).toMatchObject({ mime: "image/jpeg", width: 64, height: 80 });
+  const backgrounds = createBackgrounds({ db, storage: createMemoryStorage(), provider });
+  const promptHash = await backgrounds.make(scene("A quiet terrace"));
+  expect(await backgrounds.read(promptHash)).toMatchObject({
+    mime: "image/jpeg",
+    width: 64,
+    height: 80,
+  });
 
   const [request] = requests;
   expect(request!.url).toEndWith("/accounts/account/ai/run/@cf/black-forest-labs/flux-2-klein-4b");
@@ -92,19 +96,19 @@ test("the same request is not paid for twice; another scene, size or lost file i
   const image = await picture();
   const { provider, requests } = cloudflare(...Array.from({ length: 4 }, () => answers(image)));
   const storage = createMemoryStorage();
-  const makeBackground = createBackgrounds({ db, storage, provider });
+  const { make, read } = createBackgrounds({ db, storage, provider });
 
-  const first = await makeBackground(scene("A garden"));
-  const again = await makeBackground(scene("A garden"));
-  expect(Buffer.from(again.bytes).equals(Buffer.from(first.bytes))).toBe(true);
+  const first = await make(scene("A garden"));
+  expect(await make(scene("A garden"))).toBe(first);
   expect(requests).toHaveLength(1);
 
-  await makeBackground(scene("A beach"));
-  await makeBackground({ ...scene("A garden"), height: 1080 });
+  await make(scene("A beach"));
+  await make({ ...scene("A garden"), height: 1080 });
   expect(requests).toHaveLength(3);
 
   storage.files.clear();
-  await makeBackground(scene("A garden"));
+  expect(await read(first)).toBeNull();
+  await make(scene("A garden"));
   expect(requests).toHaveLength(4);
 });
 
@@ -135,8 +139,19 @@ test("a used up allowance is a quota, and is not tried again", async () => {
   expect(requests).toHaveLength(1);
 });
 
+test("no capacity and a wrong model name are no quota and no refused prompt", async () => {
+  const busy = cloudflare(...Array.from({ length: 3 }, () => refuses(429, 3040)));
+  const request = { ...scene(""), prompt: "A garden" };
+  const error = await busy.provider.generate(request).catch((e) => e);
+  expect(isQuotaError(error)).toBe(false);
+  expect(busy.requests).toHaveLength(3);
+
+  const wrong = cloudflare(refuses(400, 5007, "No such model"));
+  await expect(wrong.provider.generate(request)).rejects.toMatchObject({ statusCode: 404 });
+});
+
 test("a refused prompt reaches the agent with the reason, and is not tried again", async () => {
-  const { provider, requests } = cloudflare(refuses(400, 5007, "Prompt was flagged"));
+  const { provider, requests } = cloudflare(refuses(400, 3030, "Prompt was flagged"));
   await expect(provider.generate({ ...scene(""), prompt: "A garden" })).rejects.toThrow(
     "Prompt was flagged",
   );

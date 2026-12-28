@@ -11,12 +11,13 @@ import { and, eq } from "drizzle-orm";
 import { z } from "zod";
 
 import { type RunContext, type RunDefinition, defineTool } from "./definition";
+import { type DesignDeps, createDesigns, designInstructions } from "./designs";
 import { amountsIn, amountsOf, formatRupiah, percentagesIn } from "./plan-facts";
 import { type Transaction, assertRunning, findStep } from "./run-state";
 
-const instructions = `You are Visora's campaign planner. A small Indonesian seller tells you in one sentence what they want to promote. You propose a plan: which images to make, in which formats, and the text on each one. The seller checks and changes the plan before any image is made, and is not a marketer.
+const instructions = `You are Visora's campaign planner. A small Indonesian seller tells you in one sentence what they want to promote. You propose a plan: which images to make, in which formats, and the text on each one. The seller checks and changes the plan before any image is made, and is not a marketer. After their approval you make the designs.
 
-Work in this order:
+Work in this order until the plan is approved:
 1. Call get_brand_kit and get_products in the same turn.
 2. Call plan_campaign with the whole plan, and request_approval in the same turn. Write no other message to the seller: they see the plan and \`reply\`, not your text.
 
@@ -59,7 +60,9 @@ When request_approval returns "rejected", the seller read the plan and wants som
 - An item with "changedBySeller": true has the seller's own words. Copy its texts, caption, publish time, format and product exactly, unless the note asks to change them.
 - An item that is no longer there was removed by the seller. Leave it out.
 - Leave everything the note does not touch as it is.
-- Put one short sentence in \`reply\`, in \`sellerLanguage\`, as "I" to the seller: what you changed, by the title of the item, and that the rest is the same if it is. When you could not do a part of the note, say which part and why. Mention nothing that is not in the plan, and no ids or field names.`;
+- Put one short sentence in \`reply\`, in \`sellerLanguage\`, as "I" to the seller: what you changed, by the title of the item, and that the rest is the same if it is. When you could not do a part of the note, say which part and why. Mention nothing that is not in the plan, and no ids or field names.
+
+${designInstructions}`;
 
 const JAKARTA = "+07:00";
 /** Jakarta has no daylight saving time. */
@@ -134,6 +137,9 @@ type Item = Campaign["assets"][number];
 
 const notesOf = ({ planApprovals }: Campaign) =>
   planApprovals.flatMap(({ decision, note }) => (decision === "rejected" && note ? [note] : []));
+
+const isApproved = ({ planApprovals }: Campaign) =>
+  planApprovals.some(({ decision }) => decision === "approved");
 
 /** The plan as the seller sees it, in the words of `plan_campaign`. */
 function describePlan(current: Campaign) {
@@ -257,135 +263,149 @@ function findProblems(input: PlanInput, current: Campaign): string[] {
   return problems;
 }
 
-/** The run that proposes a **Campaign**'s **Plan** from the seller's **Goal**. */
-export const campaignRun: RunDefinition = {
-  instructions,
-  // Two turns for a plan and one or two for each of the two change requests; the rest is room to
-  // correct mistakes.
-  maxTurns: 20,
+/**
+ * The run that proposes a **Campaign**'s **Plan** from the seller's **Goal**, and makes its designs
+ * once the seller approves.
+ */
+export function createCampaignRun(deps: DesignDeps): RunDefinition {
+  const designs = createDesigns(deps);
+  return {
+    instructions,
+    // Two turns for a plan, one or two for each of the two change requests and two for the designs; the
+    // rest is room to correct mistakes.
+    maxTurns: 24,
 
-  async firstMessages(context) {
-    const current = await findCampaign(context.db, context);
-    const { name, category, city, mainCustomer, owner } = current.brand;
-    const facts = {
-      goal: current.goal,
-      now: describeNow(),
-      designLanguage: current.contentLanguage,
-      sellerLanguage: owner.displayLanguage,
-      brand: { name, category, city, mainCustomer },
-    };
-    let text = JSON.stringify(facts, null, 2);
-    // An earlier run failed after it had saved a plan.
-    const plan = describePlan(current);
-    if (plan) {
-      const earlier = { notes: notesOf(current), plan };
-      text += `\n\nThere is a plan already. Treat it as a change request with these notes, the newest last. Without notes, propose the plan again as it is.\n${JSON.stringify(earlier, null, 2)}`;
-    }
-    return [{ role: "user", content: text }];
-  },
+    async firstMessages(context) {
+      const current = await findCampaign(context.db, context);
+      // An earlier run stopped between the approval and the last design.
+      if (isApproved(current)) return designs.briefing(context);
+      const { name, category, city, mainCustomer, owner } = current.brand;
+      const facts = {
+        goal: current.goal,
+        now: describeNow(),
+        designLanguage: current.contentLanguage,
+        sellerLanguage: owner.displayLanguage,
+        brand: { name, category, city, mainCustomer },
+      };
+      let text = JSON.stringify(facts, null, 2);
+      // An earlier run failed after it had saved a plan.
+      const plan = describePlan(current);
+      if (plan) {
+        const earlier = { notes: notesOf(current), plan };
+        text += `\n\nThere is a plan already. Treat it as a change request with these notes, the newest last. Without notes, propose the plan again as it is.\n${JSON.stringify(earlier, null, 2)}`;
+      }
+      return [{ role: "user", content: text }];
+    },
 
-  tools: {
-    get_brand_kit: defineTool({
-      description:
-        "How the brand sounds: its tone, form of address, use of emoji and what to avoid.",
-      inputSchema: z.object({}),
-      async execute(_, context) {
-        const { brandKit } = await findCampaign(context.db, context);
-        return { version: brandKit.version, tone: brandKit.tone };
-      },
-    }),
+    isDone: designs.isDone,
 
-    get_products: defineTool({
-      description:
-        "The products the seller has added. `priceIdr` is null when the price is not known. `hasUsablePhoto` is false when the seller's photo is not good enough to use. An empty list is not an error.",
-      inputSchema: z.object({}),
-      async execute(_, context) {
-        const { brand } = await findCampaign(context.db, context);
-        return {
-          products: brand.products.map(({ id, name, priceIdr, photo }) => ({
-            id,
-            name,
-            priceIdr,
-            // A photo that is still being checked counts as usable.
-            hasUsablePhoto: !photo.photoProblems?.length,
-          })),
-        };
-      },
-    }),
+    tools: {
+      ...designs.tools,
+      get_brand_kit: defineTool({
+        description:
+          "How the brand sounds: its tone, form of address, use of emoji and what to avoid.",
+        inputSchema: z.object({}),
+        async execute(_, context) {
+          const { brandKit } = await findCampaign(context.db, context);
+          return { version: brandKit.version, tone: brandKit.tone };
+        },
+      }),
 
-    plan_campaign: defineTool({
-      description:
-        "Saves the whole plan. Calling it again replaces the plan, so always send every item.",
-      inputSchema: planInputSchema,
-      async execute(input, context) {
-        const { db, run } = context;
-        const { name, period, discount, items, reply, ...summary } = input;
-        return db.transaction(async (tx) => {
-          const id = run.campaignId!;
-          await tx.select().from(campaign).where(eq(campaign.id, id)).for("update");
-          await assertRunning(tx, run.id);
-          const current = await findCampaign(tx, context);
-          const problems = findProblems(input, current);
-          if (problems.length > 0) {
-            throw new Error(`The plan was not saved:\n- ${problems.join("\n- ")}`);
-          }
-
-          await tx
-            .update(campaign)
-            .set({
+      get_products: defineTool({
+        description:
+          "The products the seller has added. `priceIdr` is null when the price is not known. `hasUsablePhoto` is false when the seller's photo is not good enough to use. An empty list is not an error.",
+        inputSchema: z.object({}),
+        async execute(_, context) {
+          const { brand } = await findCampaign(context.db, context);
+          return {
+            products: brand.products.map(({ id, name, priceIdr, photo }) => ({
+              id,
               name,
-              periodStart: period?.start ?? null,
-              periodEnd: period?.end ?? null,
-              plan: { ...summary, discountPercent: discount?.percent ?? null },
-            })
-            .where(eq(campaign.id, id));
-          await tx.delete(asset).where(and(eq(asset.campaignId, id), eq(asset.status, "planned")));
-          await tx.insert(asset).values(
-            items.map(({ format, publishAt, ...item }, index) => ({
-              ...item,
-              campaignId: id,
-              position: index + 1,
-              formatKey: format,
-              width: formats[format].width,
-              height: formats[format].height,
-              publishAt: publishAt && publishTime(publishAt),
-              // Still the seller's words, also in the next version.
-              changedByUser: current.assets.some(
-                (old) => old.changedByUser && sameTexts(old, item),
-              ),
+              priceIdr,
+              // A photo that is still being checked counts as usable.
+              hasUsablePhoto: !photo.photoProblems?.length,
             })),
-          );
-          return { itemCount: items.length, reply } satisfies z.infer<typeof planSavedSchema>;
-        });
-      },
-    }),
+          };
+        },
+      }),
 
-    decline_goal: defineTool({
+      plan_campaign: defineTool({
+        description:
+          "Saves the whole plan. Calling it again replaces the plan, so always send every item.",
+        inputSchema: planInputSchema,
+        async execute(input, context) {
+          const { db, run } = context;
+          const { name, period, discount, items, reply, ...summary } = input;
+          return db.transaction(async (tx) => {
+            const id = run.campaignId!;
+            await tx.select().from(campaign).where(eq(campaign.id, id)).for("update");
+            await assertRunning(tx, run.id);
+            const current = await findCampaign(tx, context);
+            if (isApproved(current)) throw new Error("The seller approved the plan. Keep it");
+            const problems = findProblems(input, current);
+            if (problems.length > 0) {
+              throw new Error(`The plan was not saved:\n- ${problems.join("\n- ")}`);
+            }
+
+            await tx
+              .update(campaign)
+              .set({
+                name,
+                periodStart: period?.start ?? null,
+                periodEnd: period?.end ?? null,
+                plan: { ...summary, discountPercent: discount?.percent ?? null },
+              })
+              .where(eq(campaign.id, id));
+            await tx
+              .delete(asset)
+              .where(and(eq(asset.campaignId, id), eq(asset.status, "planned")));
+            await tx.insert(asset).values(
+              items.map(({ format, publishAt, ...item }, index) => ({
+                ...item,
+                campaignId: id,
+                position: index + 1,
+                formatKey: format,
+                width: formats[format].width,
+                height: formats[format].height,
+                publishAt: publishAt && publishTime(publishAt),
+                // Still the seller's words, also in the next version.
+                changedByUser: current.assets.some(
+                  (old) => old.changedByUser && sameTexts(old, item),
+                ),
+              })),
+            );
+            return { itemCount: items.length, reply } satisfies z.infer<typeof planSavedSchema>;
+          });
+        },
+      }),
+
+      decline_goal: defineTool({
+        description:
+          "Ends the run without a plan and asks the seller for another goal. Only for a goal that has nothing to do with promoting the brand.",
+        inputSchema: z.object({ reason: z.string().trim().min(1).max(200) }),
+        async execute(_, context) {
+          const { plan } = await findCampaign(context.db, context);
+          if (plan)
+            throw new Error("The seller has a plan already. Change it as far as the note fits");
+          context.fail("goal_declined");
+          return { declined: true };
+        },
+      }),
+    },
+
+    approval: {
       description:
-        "Ends the run without a plan and asks the seller for another goal. Only for a goal that has nothing to do with promoting the brand.",
-      inputSchema: z.object({ reason: z.string().trim().min(1).max(200) }),
-      async execute(_, context) {
-        const { plan } = await findCampaign(context.db, context);
-        if (plan)
-          throw new Error("The seller has a plan already. Change it as far as the note fits");
-        context.fail("goal_declined");
-        return { declined: true };
+        "Shows the saved plan to the seller and waits for their decision. Call it together with plan_campaign.",
+      whenApproved: designs.briefing,
+      async subject({ db, run }) {
+        const latest = await findStep(db, run.id, "plan_campaign", "request_approval");
+        if (latest?.tool !== "plan_campaign") throw new Error("Call plan_campaign first");
+        return { kind: "plan", campaignId: run.campaignId! };
       },
-    }),
-  },
-
-  approval: {
-    description:
-      "Shows the saved plan to the seller and waits for their decision. Call it together with plan_campaign.",
-    endsRun: true,
-    async subject({ db, run }) {
-      const latest = await findStep(db, run.id, "plan_campaign", "request_approval");
-      if (latest?.tool !== "plan_campaign") throw new Error("Call plan_campaign first");
-      return { kind: "plan", campaignId: run.campaignId! };
+      async whenRejected(context) {
+        const plan = describePlan(await findCampaign(context.db, context));
+        return { now: describeNow(), plan };
+      },
     },
-    async whenRejected(context) {
-      const plan = describePlan(await findCampaign(context.db, context));
-      return { now: describeNow(), plan };
-    },
-  },
-};
+  };
+}

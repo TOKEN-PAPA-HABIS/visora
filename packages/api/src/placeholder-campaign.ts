@@ -62,6 +62,7 @@ function items(dated: boolean): PlanItem[] {
       caption: "Yang ditunggu akhirnya datang. Ajak teman kamu ke Kopi Senja ☕",
       publishAt: dated ? at(3, 9) : null,
       product: products[0]!,
+      design: null,
     },
     {
       id: uuid(411),
@@ -71,6 +72,7 @@ function items(dated: boolean): PlanItem[] {
       caption: null,
       publishAt: dated ? at(4, 19) : null,
       product: products[0]!,
+      design: null,
     },
     {
       id: uuid(412),
@@ -80,6 +82,7 @@ function items(dated: boolean): PlanItem[] {
       caption: null,
       publishAt: null,
       product: null,
+      design: null,
     },
     {
       id: uuid(413),
@@ -89,6 +92,7 @@ function items(dated: boolean): PlanItem[] {
       caption: null,
       publishAt: null,
       product: products[1]!,
+      design: null,
     },
   ];
 }
@@ -155,7 +159,7 @@ function progress(
     typeof event === "string" ? [{ note: event, createdAt }] : [],
   );
   const changesLeft = MAX_PLAN_CHANGES - changeRequests.length;
-  return { run, steps, changeRequests, changesLeft, createdAt };
+  return { run, steps, changeRequests, changesLeft, createdAt, planApprovedAt: null };
 }
 
 const EVENING = "Story-nya pindah ke malam aja, jam 19.00.";
@@ -229,7 +233,8 @@ export function campaign(name: CampaignState): Campaign {
     case "plan_approved":
       return {
         ...base,
-        ...progress("done", [...read, ...planned()]),
+        ...progress("running", [...read, ...planned()]),
+        planApprovedAt: new Date(),
         state: "plan_approved",
         plan: plan(),
       };

@@ -298,7 +298,7 @@ test.each([
   });
 });
 
-test("a tool refused for quota pauses the run, and its turn runs again on resume", async () => {
+test("a tool refused for quota pauses the run, and keeps what else worked in that turn", async () => {
   const runId = await newRun();
   let refused = true;
   const tools: RunDefinition["tools"] = {
@@ -313,8 +313,7 @@ test("a tool refused for quota pauses the run, and its turn runs again on resume
     }),
   };
   const model = scripted(
-    uses(["propose_brand_kit", { tone: "Hangat" }]),
-    uses(["prepare_logo"]),
+    uses(["propose_brand_kit", { tone: "Hangat" }], ["prepare_logo"]),
     uses(["prepare_logo"]),
     says("Selesai"),
   );
@@ -331,8 +330,49 @@ test("a tool refused for quota pauses the run, and its turn runs again on resume
   expect(await readRun(runId)).toMatchObject({
     status: "done",
     error: null,
-    steps: ["propose_brand_kit ok", "prepare_logo ok"],
+    steps: ["propose_brand_kit ok", "prepare_logo error", "prepare_logo ok"],
   });
+  expect(JSON.stringify(model.doGenerateCalls[1]!.prompt)).toContain("free daily allowance");
+});
+
+test("the work after an approval ends without asking the model whether it is done", async () => {
+  const runId = await newRun();
+  let ready = false;
+  const changes: Partial<RunDefinition> = {
+    tools: {
+      ...definition.tools,
+      prepare_logo: defineTool({
+        description: "Prepare the logo",
+        inputSchema: z.object({}),
+        execute: async () => ({ ready: (ready = true) }),
+      }),
+    },
+    approval: {
+      ...definition.approval,
+      whenApproved: async () => [{ role: "user", content: "Now prepare the logo" }],
+    },
+    isDone: async () => ready,
+  };
+  await agentWith(
+    scripted(uses(["propose_brand_kit", { tone: "Hangat" }]), uses(["request_approval"])),
+    changes,
+  ).continueRun(runId, notStopped());
+  await decide(runId, "approved");
+
+  const model = scripted(uses(["prepare_logo"]));
+  await agentWith(model, changes).continueRun(runId, notStopped());
+  expect(model.doGenerateCalls[0]!.prompt.slice(-2)).toMatchObject([
+    { role: "tool" },
+    { role: "user", content: [{ text: "Now prepare the logo" }] },
+  ]);
+  expect(await readRun(runId)).toMatchObject({ status: "done", error: null });
+});
+
+test("a model that stops before the work is done makes the run failed", async () => {
+  const runId = await newRun();
+  const model = scripted(says("Selesai"));
+  await agentWith(model, { isDone: async () => false }).continueRun(runId, notStopped());
+  expect(await readRun(runId)).toMatchObject({ status: "failed", error: "unexpected" });
 });
 
 test.each([
