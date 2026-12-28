@@ -74,6 +74,284 @@
     "empty": "No campaigns yet",
     "emptyText": "Start by describing what you need in the box above."
   },
+  "onboarding": {
+    "stepsLabel": "Setup steps",
+    "stepDone": "(done)",
+    "steps": {
+      "profile": "Brand profile",
+      "upload": "Upload files",
+      "kit": "Brand kit"
+    },
+    "stepOf": "Step {step} of {total}",
+    "back": "Back",
+    "next": "Continue",
+    "saveAndExit": "Save & exit",
+    "exit": "Exit",
+    "loading": "Loading…",
+    "openingHome": "Opening Home…",
+    "saveFailed": "We could not save your brand profile. Check your internet connection, then try again.",
+    "actionFailed": "That did not work. Check your internet connection, then try again.",
+    "filesMissing": "Upload a logo and at least {count} posts first.",
+    "profile": {
+      "title": "About your brand",
+      "description": "We use this to write text and content ideas that suit your customers.",
+      "name": "Brand name",
+      "namePlaceholder": "Example: Toko Kopi Senja",
+      "category": "Category",
+      "categories": {
+        "food_drink": "Food & drink",
+        "fashion": "Fashion",
+        "beauty": "Beauty",
+        "crafts": "Crafts",
+        "services": "Services",
+        "other": "Other"
+      },
+      "city": "City",
+      "cityPlaceholder": "Example: Bogor",
+      "mainCustomer": "Main customers",
+      "mainCustomerPlaceholder": "Example: students around the campus",
+      "errors": {
+        "name": "Enter your brand name",
+        "category": "Choose a category",
+        "city": "Enter your city",
+        "mainCustomer": "Write who buys from you most often"
+      }
+    },
+    "upload": {
+      "title": "Upload your logo and past posts",
+      "description": "At least 1 logo and {count} posts. They show us your brand’s colours and fonts.",
+      "alreadyRead": "Your brand kit was made from the earlier files. If you change the files here, choose “Read again” in the next step.",
+      "logo": "Logo",
+      "logoName": "Brand logo",
+      "replaceLogo": "Replace logo",
+      "replace": "Replace",
+      "logoFormats": "1 PNG, JPG, WEBP or SVG file · up to {size} MB",
+      "pastPosts": "Past posts",
+      "postName": "Post {number}",
+      "postFormats": "{min} to {max} PNG, JPG or WEBP files · up to {size} MB each",
+      "drop": "Drag files here or <link>choose from your device</link>",
+      "full": "You have {max} posts. Remove one to add another.",
+      "refused": "{count, plural, one {# file was} other {# files were}} not added, because {max} posts is the maximum.",
+      "ready": "{count} ready",
+      "uploading": "{count} uploading",
+      "failed": "{count} failed",
+      "sending": "{size} · uploading {percent}%",
+      "checking": "{size} · checking the file",
+      "progress": "Uploading {name}",
+      "done": "Ready",
+      "replaceFile": "Replace file",
+      "retry": "Try again",
+      "remove": "Remove {name}",
+      "cancel": "Cancel {name}",
+      "removeFailed": "The file was not removed. Check your internet connection, then try again.",
+      "waiting": "Waiting for the uploads to finish",
+      "missing": {
+        "logo": "Upload a logo first",
+        "past_posts": "Upload {count, plural, one {# more post} other {# more posts}}",
+        "both": "Upload a logo and {count, plural, one {# more post} other {# more posts}}"
+      },
+      "manualPrompt": "Not enough posts yet?"
+    },
+    "manual": {
+      "open": "Fill in by hand",
+      "title": "Fill in your brand kit by hand",
+      "description": "Choose your brand’s logo, colours, fonts and tone of voice yourself. You can change everything later.",
+      "logoGone": "This logo no longer exists. Upload a logo again."
+    },
+    "reading": {
+      "description": "Reading your logo and {count} posts. This usually takes less than 1 minute.",
+      "progress": "Reading progress",
+      "stage": "{step} of {total} · {name}",
+      "stages": {
+        "prepare_logo": "preparing the logo",
+        "extract_palette": "finding the colours",
+        "propose_brand_kit": "choosing fonts and tone of voice",
+        "request_approval": "preparing the result"
+      },
+      "wait": "You can close this page"
+    },
+    "stopped": {
+      "paused": "Reading is paused",
+      "failed": "We could not make your brand kit yet",
+      "noCredit": "The AI credit has run out for now.",
+      "trouble": "Something went wrong on our side.",
+      "next": "Your files are safe. Try again in a while, or fill in your brand kit yourself.",
+      "retry": "Try again"
+    },
+    "review": {
+      "title": "Check {brand}’s brand kit",
+      "description": "We made it from your logo and {count} posts. Change what is not right, then approve it.",
+      "approve": "Approve brand kit",
+      "noRereads": "No re-reads left today"
+    },
+    "notes": {
+      "logo": "from 1 file",
+      "colors": "5 colours from {count} posts",
+      "fonts": "similar to the fonts in your files",
+      "tone": "from {count} posts"
+    },
+    "reread": {
+      "open": "Read again",
+      "title": "Read the logo and posts again?",
+      "description": "We make a new brand kit from your files. The changes you made on this page will be lost.",
+      "left": "{left} of {limit} left today.",
+      "cancel": "Cancel",
+      "confirm": "Read again",
+      "filesMissing": "Upload a logo and at least {count} posts first, then read again.",
+      "limit": "No re-reads left today. Try again tomorrow, or change the parts that are not right.",
+      "failed": "That did not work. Check your internet connection, then try again."
+    },
+    "approved": {
+      "title": "Brand kit approved",
+      "text": "Version {version} is used for every design from now on."
+    }
+  },
+  "brandKit": {
+    "title": "Brand Kit",
+    "edit": "Edit",
+    "fillIn": "Fill in",
+    "save": "Save",
+    "cancel": "Cancel",
+    "close": "Close",
+    "missing": {
+      "all": "Still missing: {parts}",
+      "logo": "logo",
+      "logoOnDark": "logo for dark backgrounds",
+      "logoOnLight": "logo for light backgrounds",
+      "palette": "colours",
+      "headingFont": "heading font",
+      "bodyFont": "body font",
+      "tone": "tone of voice"
+    },
+    "errors": {
+      "changed": "This brand kit was just changed somewhere else. Check it again, then save once more.",
+      "notSaved": "Your change was not saved. Check your internet connection, then try again."
+    },
+    "logo": {
+      "title": "Logo",
+      "logoOnDark": "For dark backgrounds",
+      "logoOnLight": "For light backgrounds",
+      "uploadFirst": "Upload a logo · PNG, JPG, WEBP or SVG",
+      "uploading": "Uploading the logo",
+      "replaceShort": "Replace",
+      "upload": {
+        "logoOnDark": "Upload a logo for dark backgrounds",
+        "logoOnLight": "Upload a logo for light backgrounds"
+      },
+      "replace": {
+        "logoOnDark": "Replace the logo for dark backgrounds",
+        "logoOnLight": "Replace the logo for light backgrounds"
+      },
+      "missing": {
+        "logoOnDark": "Your logo is hard to see on a dark background. Upload one more version in a light colour.",
+        "logoOnLight": "Your logo is hard to see on a light background. Upload one more version in a dark colour."
+      }
+    },
+    "colors": {
+      "title": "Colours",
+      "edit": "Edit colours",
+      "editDescription": "Click a colour box to choose, or type its code.",
+      "roles": {
+        "mainBackground": "Main background",
+        "secondaryBackground": "Second background",
+        "accent": "Accent and buttons",
+        "headingOnDark": "Headings on the main background",
+        "lightBackground": "Light background"
+      },
+      "choose": "Choose a colour: {role}",
+      "pick": "Choose a colour",
+      "hex": "Colour code",
+      "name": "Colour name",
+      "namePlaceholder": "Colour name (optional)",
+      "hexInvalid": "Choose a colour, or type 6 digits and letters A–F. Example: #2B1B12",
+      "hardToRead": "The heading colour is too close to the main background, so headings will be hard to read."
+    },
+    "fonts": {
+      "title": "Fonts",
+      "edit": "Edit fonts",
+      "editDescription": "Choose the fonts that look most like your posts.",
+      "heading": "Heading",
+      "body": "Body",
+      "label": {
+        "heading": "Heading font",
+        "body": "Body font"
+      },
+      "pick": {
+        "heading": "Choose a heading font",
+        "body": "Choose a body font"
+      },
+      "toChoose": "{count} to choose",
+      "missing": {
+        "heading": "We did not recognise your heading font. Choose the one that looks most like your posts.",
+        "body": "We did not recognise your body font. Choose the one that looks most like your posts.",
+        "both": "We did not recognise your fonts. Choose the ones that look most like your posts."
+      },
+      "samples": {
+        "heading": "20% off this week",
+        "body": "On all products, 12–14 December."
+      },
+      "styles": {
+        "serif": "Serif",
+        "sans": "Sans serif",
+        "rounded": "Rounded",
+        "slab": "Slab serif",
+        "handwritten": "Handwritten",
+        "display": "Decorative"
+      }
+    },
+    "tone": {
+      "title": "Tone of voice",
+      "edit": "Edit tone of voice",
+      "editDescription": "We use it when we write the text in your designs.",
+      "empty": "Not set yet",
+      "nothing": "Nothing",
+      "rows": {
+        "tone": "Tone",
+        "address": "Address",
+        "emoji": "Emoji",
+        "avoid": "Avoid"
+      },
+      "placeholders": {
+        "tone": "Example: relaxed and friendly",
+        "address": "Example: “kamu”, not “Anda”",
+        "emoji": "Example: 1–2 per text, not in headings",
+        "avoid": "Example: all capitals"
+      },
+      "avoidHint": "Optional. One thing per line.",
+      "errors": {
+        "tone": "Describe how your brand sounds",
+        "address": "Write how you address your customers",
+        "emoji": "Write when you use emoji, or “no emoji”",
+        "avoid": "At most {lines} lines of {length} characters"
+      }
+    },
+    "preview": {
+      "title": "Preview",
+      "feed": "Feed",
+      "story": "Story",
+      "label": "Example {format} design with this brand kit",
+      "empty": "The preview appears once the logo and colours are set.",
+      "note": "This is only a preview. Final designs are made after you approve the campaign plan.",
+      "sample": {
+        "headline": "20% off",
+        "subline": "On all products, this week only",
+        "cta": "Order now"
+      }
+    },
+    "approved": {
+      "version": "Version {version}, approved {date}.",
+      "description": "Every change becomes a new version, and existing designs stay as they are.",
+      "saved": "Saved. Version {version} is used for your next designs."
+    }
+  },
+  "uploadErrors": {
+    "HEIC": "HEIC is not supported yet. Convert it to JPG, then upload it again.",
+    "FILE_TOO_BIG": "This file is over {size} MB. Make it smaller, then upload it again.",
+    "UNSUPPORTED_FILE": "We cannot read this file. Use a PNG, JPG or WEBP image.",
+    "UNSUPPORTED_LOGO": "We cannot read this file. Use a PNG, JPG, WEBP or SVG file.",
+    "TOO_MANY_PAST_POSTS": "There are already {max} posts. Remove one first.",
+    "unknown": "The upload was interrupted. Check your internet connection, then try again."
+  },
   "home": {
     "title": "Home",
     "campaigns": "Campaigns",
@@ -98,7 +376,8 @@
       "BRAND_KIT_REQUIRED": "Approve your Brand Kit first. The agent uses its colours, fonts and tone of voice to make the plan.",
       "CAMPAIGN_LIMIT": "You have used all {limit} campaigns for this month. You can make new ones next month.",
       "unknown": "We could not start the campaign. Check your internet connection, then try again."
-    }
+    },
+    "openBrandKit": "Set up Brand Kit"
   },
   "campaign": {
     "title": "Campaign",
@@ -107,8 +386,9 @@
       "paused": "Paused",
       "failed": "Failed",
       "plan_review": "Plan ready",
-      "plan_approved": "Approved",
-      "declined": "Needs another request"
+      "plan_approved": "Making designs…",
+      "declined": "Needs another request",
+      "designs_ready": "Designs ready"
     },
     "agent": {
       "title": "Visora agent",
@@ -127,7 +407,9 @@
         "change": "{value, plural, =0 {Changing the plan} one {Changed the plan, now # post} other {Changed the plan, now # posts}}",
         "correct": "Correcting the plan",
         "approval": "Waiting for your approval",
-        "approved": "You approved the plan"
+        "approved": "You approved the plan",
+        "backgrounds": "{value, plural, =0 {Making the backgrounds} one {Making the background of # design} other {Making the backgrounds of # designs}}",
+        "designs": "Adding the texts, photos and logo"
       },
       "stepStatus": {
         "done": "Done",
@@ -139,8 +421,9 @@
       },
       "reasons": {
         "provider_quota": "AI credit has run out for now.",
-        "turn_limit": "The agent did not find a plan that fits.",
-        "unexpected": "Something went wrong on our side."
+        "turn_limit": "The agent could not finish this.",
+        "unexpected": "Something went wrong on our side.",
+        "image_provider": "The image service has a problem right now."
       },
       "paused": "Your request is saved. Click Continue in a little while, and I go on from my last step.",
       "failed": "Your request is saved. Please try again.",
@@ -164,13 +447,37 @@
         "send": "Send",
         "tooShort": "Write at least {min} characters."
       },
-      "stale": "This campaign has just changed. Check it first, then try again if you still need to."
+      "stale": "This campaign has just changed. Check it first, then try again if you still need to.",
+      "designsReady": "All designs are ready. Have a look.",
+      "pausedDesigns": "The finished designs are saved. Click Continue in a little while, and I make the rest.",
+      "failedDesigns": "The finished designs are saved. Click Try again, and I make the rest."
     },
     "plan": {
       "label": "Campaign plan",
       "home": "Home",
       "emptyTitle": "No plan yet",
       "emptyText": "The agent has not finished this plan."
+    },
+    "designs": {
+      "label": "Campaign designs",
+      "image": "Design “{title}”",
+      "formats": {
+        "feed": "Feed 4:5",
+        "story": "Story 9:16",
+        "listing": "Listing 1:1",
+        "banner": "Banner"
+      },
+      "status": {
+        "ready": "Done",
+        "making": "Making…",
+        "paused": "Paused",
+        "failed": "Failed"
+      },
+      "missing": {
+        "making": "Making the design…",
+        "paused": "Not made yet",
+        "failed": "Could not be made"
+      }
     },
     "notFound": {
       "title": "Campaign not found",
@@ -180,6 +487,8 @@
   },
   "account": {
     "menu": "Account",
+    "brandKit": "Brand Kit",
+    "products": "Products",
     "signOut": "Sign out",
     "signOutFailed": "We couldn't sign you out. Try again.",
     "theme": "Theme",
@@ -191,5 +500,100 @@
     "title": "This could not be loaded",
     "text": "Check your internet connection, then try again.",
     "retry": "Try again"
+  },
+  "products": {
+    "title": "Products",
+    "subtitle": "Upload product photos so the agent can feature them in campaign designs.",
+    "subtitleWithCount": "{count} of {max} product photos. The agent uses photos that pass in campaign designs.",
+    "noPrice": "No price",
+    "checkingHint": "Checking photo. Status updates automatically.",
+    "actions": {
+      "add": "Add product",
+      "addFirst": "Add first product",
+      "edit": "Edit",
+      "remove": "Remove"
+    },
+    "empty": {
+      "title": "No products yet",
+      "description": "Add your products with a photo so they can appear in your campaign designs."
+    },
+    "status": {
+      "checking": "Checking…",
+      "passed": "Passed",
+      "rejected": "Did not pass"
+    },
+    "rejected": {
+      "title": "Photo did not pass the check",
+      "excludedNote": "Designs will leave this photo out until you replace it with one that passes.",
+      "replaceAction": "Choose another photo"
+    },
+    "problems": {
+      "hand": "There is a hand in the photo. Place the product on a table and take the photo again.",
+      "cut_off": "Part of the product is cut off. Step back slightly so the whole product is visible.",
+      "blurry": "The photo is blurry. Hold your phone steady and tap the product to focus.",
+      "too_dark": "The photo is too dark. Take it near a window or in a bright spot.",
+      "no_product": "The product is not clearly visible. Photograph one product at a time, close and centered.",
+      "bad_cutout": "The product is hard to separate from the background. Use a plain background and move other objects away."
+    },
+    "tips": {
+      "title": "How to take a good product photo",
+      "eyeLevel": "Shoot at eye level with the product, not steeply from above.",
+      "goodLight": "Use enough light, such as near a window.",
+      "wholeProduct": "Keep the whole product visible in the frame.",
+      "noHand": "Place it on a table, not held in a hand.",
+      "clearPlastic": "Clear plastic packaging is fine."
+    },
+    "form": {
+      "createTitle": "Add product",
+      "createDescription": "Upload a product photo, then enter its name and price.",
+      "editTitle": "Edit product",
+      "editDescription": "Update this product's photo, name or price.",
+      "replaceTitle": "Choose another photo",
+      "replaceDescription": "Upload a new photo following the tips below so it passes the check.",
+      "photoLabel": "Product photo",
+      "photoPreviewAlt": "Product photo preview",
+      "choosePhoto": "Choose photo",
+      "changePhoto": "Change photo",
+      "photoHint": "PNG, JPG or WebP, up to 10 MB.",
+      "nameLabel": "Product name",
+      "namePlaceholder": "Example: Iced Palm Sugar Latte",
+      "priceLabel": "Price (optional)",
+      "pricePlaceholder": "25000",
+      "priceHint": "Enter whole rupiah, or leave blank if there is no price.",
+      "cancel": "Cancel",
+      "saveCreate": "Save product",
+      "saveEdit": "Save changes",
+      "errors": {
+        "photoRequired": "Choose a product photo first.",
+        "nameRequired": "Enter a product name.",
+        "nameTooLong": "Use at most {max} characters.",
+        "priceInvalid": "Enter a price above 0 without cents, for example 25000 or 25,000.",
+        "priceTooHigh": "Price can be at most {max}."
+      }
+    },
+    "remove": {
+      "title": "Remove product?",
+      "description": "“{name}” will be removed from your product list.",
+      "cancel": "Cancel",
+      "confirm": "Remove product"
+    },
+    "dialog": {
+      "close": "Close"
+    },
+    "toast": {
+      "created": "Product added. Checking its photo.",
+      "updated": "Product changes saved.",
+      "removed": "Product removed."
+    },
+    "errors": {
+      "FILE_TOO_BIG": "File is too large. Maximum size is 10 MB.",
+      "UNSUPPORTED_FILE": "Unsupported file type. Use a PNG, JPG or WebP image.",
+      "TOO_MANY_PRODUCT_PHOTOS": "You have reached the limit of {max} product photos. Remove an existing product first to add another.",
+      "BRAND_REQUIRED": "Save your brand profile first before uploading product photos.",
+      "UPLOAD_NOT_FOUND": "The upload expired or did not finish. Choose the photo and try again.",
+      "PHOTO_IN_USE": "Another product already uses this photo. Choose a different photo.",
+      "PRODUCT_NOT_FOUND": "This product could not be found. Refresh the page and try again.",
+      "unknown": "We could not save your changes. Check your internet connection and try again."
+    }
   }
 }

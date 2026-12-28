@@ -9,12 +9,15 @@ export function FormField({
   field,
   label,
   hint,
+  icon,
   action,
   ...props
 }: {
   field: AnyFieldApi;
   label: string;
   hint?: string;
+  /** Shown inside the input, at its start. */
+  icon?: React.ReactNode;
   /** Shown inside the input, at its end. */
   action?: React.ReactNode;
 } & Omit<
@@ -29,6 +32,7 @@ export function FormField({
     <Field data-invalid={invalid || undefined}>
       <FieldLabel htmlFor={field.name}>{label}</FieldLabel>
       <InputGroup>
+        {icon && <InputGroupAddon aria-hidden>{icon}</InputGroupAddon>}
         <InputGroupInput
           id={field.name}
           name={field.name}

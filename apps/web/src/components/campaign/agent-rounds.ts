@@ -8,7 +8,17 @@ export type Line = {
   key: string;
   status: LineStatus;
   /** A key of `campaign.agent.steps`. */
-  text: "read" | "brandKit" | "products" | "plan" | "change" | "correct" | "approval" | "approved";
+  text:
+    | "read"
+    | "brandKit"
+    | "products"
+    | "plan"
+    | "change"
+    | "correct"
+    | "approval"
+    | "approved"
+    | "backgrounds"
+    | "designs";
   /** What the step found: a version or a number of things. */
   value?: number;
 };
@@ -53,7 +63,7 @@ function toLine({ tool, status, result, createdAt }: PlanStep, first: boolean): 
         value: result?.type === "plan" ? result.itemCount : undefined,
       };
   }
-  // What came of an approval shows in `withEnding`, or as the next request.
+  // What came of an approval shows in `withEnding`, or as the next request. So do the designs.
   return null;
 }
 
@@ -67,8 +77,31 @@ function toLines(steps: PlanStep[], first: boolean) {
   return lines;
 }
 
+/** The work after the approval. `status` belongs to the part the agent is at. */
+function toDesignLines({ steps, plan, planApprovedAt }: Campaign, status: LineStatus): Line[] {
+  const now = steps.filter(({ createdAt }) => createdAt >= planApprovedAt!);
+  const backgrounds = now.filter(({ tool }) => tool === "generate_background");
+  const composing =
+    now.some(({ tool }) => tool === "render_template") &&
+    // A background can be made again after the first designs.
+    !backgrounds.some((step) => step.status === "running") &&
+    backgrounds.at(-1)?.status !== "error";
+  const passed = status === "done" || composing;
+  return [
+    { key: "approval", status: "done", text: "approved" },
+    {
+      key: "backgrounds",
+      status: passed ? "done" : status,
+      text: "backgrounds",
+      value: plan?.items.length,
+    },
+    { key: "designs", status: passed ? status : "waiting", text: "designs" },
+  ];
+}
+
 /** Adds where the run stands now to the lines of the last request. */
-function withEnding({ state, run }: Campaign, { lines, answer }: Round, first: boolean): Line[] {
+function withEnding(campaign: Campaign, { lines, answer }: Round, first: boolean): Line[] {
+  const { state, run, planApprovedAt } = campaign;
   /** The work that is not finished: a correction, or the step that comes next. */
   const unfinished = (status: LineStatus): Line[] => {
     if (answer) return lines;
@@ -82,13 +115,18 @@ function withEnding({ state, run }: Campaign, { lines, answer }: Round, first: b
     case "planning":
       return [...unfinished("active"), { key: "approval", status: "waiting", text: "approval" }];
     case "paused":
-      return unfinished("paused");
+      return planApprovedAt
+        ? [...lines, ...toDesignLines(campaign, "paused")]
+        : unfinished("paused");
     case "failed":
+      if (planApprovedAt) return [...lines, ...toDesignLines(campaign, "failed")];
       return run.error === "goal_declined" ? lines : unfinished("failed");
     case "plan_review":
       return [...lines, { key: "approval", status: "waiting", text: "approval" }];
     case "plan_approved":
-      return [...lines, { key: "approval", status: "done", text: "approved" }];
+      return [...lines, ...toDesignLines(campaign, "active")];
+    case "designs_ready":
+      return [...lines, ...toDesignLines(campaign, "done")];
   }
 }
 

@@ -1,7 +1,7 @@
 import type { Database } from "@visora/db";
 import { agentRun, agentStep, approval } from "@visora/db/schema/agent";
 import { brandKit, media, product } from "@visora/db/schema/brand";
-import { asset, campaign } from "@visora/db/schema/campaign";
+import { asset, assetVersion, campaign } from "@visora/db/schema/campaign";
 import { createTestDatabase } from "@visora/db/testing";
 import { afterAll, beforeAll, expect, test } from "bun:test";
 import { eq } from "drizzle-orm";
@@ -260,6 +260,89 @@ test("an approved plan lets the run continue and cannot be changed", async () =>
   await expect(client.approval.decide({ approvalId, decision: "approved" })).rejects.toMatchObject({
     code: "ALREADY_DECIDED",
   });
+});
+
+/** What `render_template` leaves behind for one item. */
+async function makeDesign(brandId: string, assetId: string) {
+  const [render] = await db
+    .insert(media)
+    .values({
+      brandId,
+      kind: "asset_render",
+      storageKey: `brands/${brandId}/asset_render/${assetId}.png`,
+      mime: "image/png",
+      width: 1080,
+      height: 1350,
+      sizeBytes: 1,
+    })
+    .returning();
+  const copy = { headline: "Diskon 20%" };
+  const [version] = await db
+    .insert(assetVersion)
+    .values({
+      assetId,
+      version: 1,
+      reason: "initial",
+      renderMediaId: render!.id,
+      designDoc: {
+        version: 1,
+        width: 1080,
+        height: 1350,
+        layoutKey: "feed-text",
+        content: { copy, background: null, photo: null },
+        layers: [],
+      },
+    })
+    .returning();
+  await db.update(asset).set({ currentVersionId: version!.id }).where(eq(asset.id, assetId));
+  return render!.id;
+}
+
+test("the designs of an approved plan appear one by one, and a retry keeps them", async () => {
+  const { client, brandId, campaignId, approvalId, runId, queued } = await reviewing({ items: 2 });
+  await client.approval.decide({ approvalId, decision: "approved" });
+  const { planApprovedAt, plan } = await client.campaign.get({ campaignId });
+  expect(planApprovedAt).toBeInstanceOf(Date);
+  const [first, second] = plan!.items.map(({ id }) => id) as [string, string];
+
+  const renderId = await makeDesign(brandId, first);
+  await expect(client.media.remove({ mediaId: renderId })).rejects.toMatchObject({
+    code: "MEDIA_IN_USE",
+  });
+  await db
+    .update(agentRun)
+    .set({ status: "failed", error: "image_provider" })
+    .where(eq(agentRun.id, runId));
+  const stopped = await client.campaign.get({ campaignId });
+  expect(stopped).toMatchObject({
+    state: "failed",
+    run: { error: "image_provider" },
+    plan: { items: [{ design: {} }, { design: null }] },
+  });
+  expect(stopped.plan!.items[0]!.design!.imageUrl).toContain(`${first}.png`);
+
+  await client.campaign.retry({ campaignId, goal: "Tujuan lain" });
+  expect(queued).toHaveLength(3);
+  expect(await client.campaign.get({ campaignId })).toMatchObject({
+    state: "plan_approved",
+    goal: GOAL,
+  });
+
+  await makeDesign(brandId, second);
+  expect(await client.campaign.get({ campaignId })).toMatchObject({ state: "designs_ready" });
+  expect((await client.campaign.list()).campaigns).toMatchObject([{ state: "designs_ready" }]);
+  await expect(client.campaign.retry({ campaignId })).rejects.toMatchObject({
+    code: "CAMPAIGN_NOT_FAILED",
+  });
+});
+
+test("a campaign approved before the agent made designs can still get them", async () => {
+  const { client, campaignId, approvalId, runId } = await reviewing();
+  await client.approval.decide({ approvalId, decision: "approved" });
+  await db.update(agentRun).set({ status: "done" }).where(eq(agentRun.id, runId));
+  expect(await client.campaign.get({ campaignId })).toMatchObject({ state: "failed" });
+  await client.campaign.retry({ campaignId });
+  expect(await client.campaign.get({ campaignId })).toMatchObject({ state: "plan_approved" });
 });
 
 test("a plan without items is not approved and keeps waiting", async () => {

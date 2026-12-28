@@ -33,6 +33,8 @@ export const mediaKinds = [
   "product_photo",
   "place_photo",
   "past_post",
+  /** The brand's own copy of a generated background that one of its designs uses. */
+  "background",
   "asset_render",
 ] as const;
 export const mediaKindSchema = z.enum(mediaKinds);
@@ -112,6 +114,9 @@ export type BrandFonts = z.infer<typeof brandFontsSchema>;
 
 const toneTextSchema = z.string().trim().min(1).max(200);
 
+/** How many things a brand can avoid. */
+export const MAX_AVOID = 10;
+
 export const brandToneSchema = z.object({
   /** e.g. "Hangat, santai, akrab" */
   tone: toneTextSchema,
@@ -119,7 +124,7 @@ export const brandToneSchema = z.object({
   address: toneTextSchema,
   /** How often and where emoji are used, e.g. "1–2 per caption, tidak di judul". */
   emoji: toneTextSchema,
-  avoid: z.array(toneTextSchema).max(10),
+  avoid: z.array(toneTextSchema).max(MAX_AVOID),
 });
 export type BrandTone = z.infer<typeof brandToneSchema>;
 

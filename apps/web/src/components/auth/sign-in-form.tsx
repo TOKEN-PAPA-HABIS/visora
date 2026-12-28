@@ -6,8 +6,9 @@ import { z } from "zod";
 
 import { FormField } from "@/components/form-field";
 import { authClient } from "@/lib/auth-client";
+import { focusFirstError } from "@/lib/focus-first-error";
 
-import { AuthForm, focusFirstError } from "./auth-form";
+import { AuthForm } from "./auth-form";
 import { PasswordField } from "./password-field";
 import { useAuthRequest } from "./use-auth-request";
 

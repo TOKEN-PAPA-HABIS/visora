@@ -3,18 +3,41 @@ import { agentRun, approval } from "@visora/db/schema/agent";
 import { user } from "@visora/db/schema/auth";
 import { brand, brandKit, media, product } from "@visora/db/schema/brand";
 import { asset, campaign } from "@visora/db/schema/campaign";
+import { backgroundCache } from "@visora/db/schema/output";
 import { createTestDatabase } from "@visora/db/testing";
+import { createMemoryStorage } from "@visora/storage/memory";
+import { APICallError } from "ai";
 import { MockLanguageModelV4 } from "ai/test";
-import { afterAll, beforeAll, expect, test } from "bun:test";
-import { eq } from "drizzle-orm";
+import { afterAll, beforeAll, beforeEach, expect, test } from "bun:test";
+import { and, eq } from "drizzle-orm";
+import sharp from "sharp";
 
-import { campaignRun, createAgent } from "../src/index";
+import { createBackgrounds } from "../src/background";
+import { type ImageProvider, createImageProvider } from "../src/image-provider";
+import { type RunDefinition, createAgent, createCampaignRun } from "../src/index";
 
 let database: Awaited<ReturnType<typeof createTestDatabase>>;
 let db: Database;
+let campaignRun: RunDefinition;
+const storage = createMemoryStorage();
+const stub = createImageProvider({ IMAGE_PROVIDER: "stub", IMAGE_MODEL: "" });
+/** A test can put another one in its place. */
+let provider: ImageProvider;
+beforeEach(async () => {
+  provider = stub;
+  await db.delete(backgroundCache);
+});
 beforeAll(async () => {
   database = await createTestDatabase();
   db = database.db;
+  campaignRun = createCampaignRun({
+    storage,
+    backgrounds: createBackgrounds({
+      db,
+      storage,
+      provider: { name: "test", model: "test", generate: (request) => provider.generate(request) },
+    }),
+  });
 });
 afterAll(() => database.drop());
 
@@ -36,6 +59,7 @@ const uses = (...tools: [name: string, input?: object][]): Turn => ({
   warnings: [],
 });
 
+const PRODUCT_COLOR = "#00C853";
 const DAY = 24 * 60 * 60 * 1000;
 /** The day in Jakarta, `days` from now. */
 const day = (days: number) =>
@@ -65,6 +89,34 @@ const plan = (changes: object = {}) => ({
 });
 const proposes = (input: object) => uses(["plan_campaign", input], ["request_approval"]);
 
+/** A plain square, in storage and in **Media**. A product photo has its cut-out, like after a check. */
+async function addImage(brandId: string, kind: "logo" | "product_photo", background: string) {
+  const bytes = await sharp({ create: { width: 40, height: 40, channels: 3, background } })
+    .png()
+    .toBuffer();
+  const storageKey = crypto.randomUUID();
+  await storage.write(storageKey, bytes, "image/png");
+  const [added] = await db
+    .insert(media)
+    .values({
+      brandId,
+      kind,
+      storageKey,
+      ...(kind === "product_photo" && {
+        cutoutKey: storageKey,
+        cutoutWidth: 40,
+        cutoutHeight: 40,
+        photoProblems: [],
+      }),
+      mime: "image/png",
+      width: 40,
+      height: 40,
+      sizeBytes: bytes.byteLength,
+    })
+    .returning();
+  return added!.id;
+}
+
 /** A seller with an approved kit, a campaign and its queued run. */
 async function newCampaign(goal: string, prices: Record<string, number | null> = {}) {
   const userId = crypto.randomUUID();
@@ -81,6 +133,7 @@ async function newCampaign(goal: string, prices: Record<string, number | null> =
     .returning();
   const brandId = seller!.id;
   const color = { hex: "#2B1B12", name: "Espresso", share: null };
+  const logo = await addImage(brandId, "logo", "#E8833A");
   const [kit] = await db
     .insert(brandKit)
     .values({
@@ -97,26 +150,17 @@ async function newCampaign(goal: string, prices: Record<string, number | null> =
         lightBackground: color,
       },
       fonts: { heading: "fraunces", body: "inter" },
+      logoOnDarkMediaId: logo,
+      logoOnLightMediaId: logo,
       tone: { tone: "Hangat", address: "kamu", emoji: "jarang", avoid: [] },
     })
     .returning();
   const products: Record<string, string> = {};
   for (const [name, priceIdr] of Object.entries(prices)) {
-    const [photo] = await db
-      .insert(media)
-      .values({
-        brandId,
-        kind: "product_photo",
-        storageKey: crypto.randomUUID(),
-        mime: "image/png",
-        width: 1,
-        height: 1,
-        sizeBytes: 1,
-      })
-      .returning();
+    const photoMediaId = await addImage(brandId, "product_photo", PRODUCT_COLOR);
     const [added] = await db
       .insert(product)
-      .values({ brandId, photoMediaId: photo!.id, name, priceIdr })
+      .values({ brandId, photoMediaId, name, priceIdr })
       .returning();
     products[name] = added!.id;
   }
@@ -213,10 +257,6 @@ test("a goal without dates and products becomes a plan that waits for the approv
       { position: 2, formatKey: "story", width: 1080, height: 1920, status: "planned" },
     ],
   });
-
-  await decide(runId, "approved");
-  // An empty script: the run ends without another model call.
-  expect((await work(runId)).run).toMatchObject({ status: "done", error: null });
 });
 
 test("the agent is told which products have no usable photo", async () => {
@@ -448,4 +488,245 @@ test("a run that was ended in the meantime changes no plan", async () => {
 
   await expect(campaignRun.tools.plan_campaign!.execute(plan(), context)).rejects.toThrow("ended");
   expect((await saved(campaignId)).assets).toEqual([]);
+});
+
+/** A campaign whose approved plan has these items, with its run queued to make the designs. */
+async function approvedCampaign(
+  items: (products: Record<string, string>) => object[],
+  prices: Record<string, number | null> = {},
+) {
+  const started = await newCampaign("Kenalkan kopi susu", prices);
+  await work(started.runId, proposes(plan({ items: items(started.products) })));
+  await decide(started.runId, "approved");
+  const { assets } = await saved(started.campaignId);
+  return { ...started, ids: assets.map(({ id }) => id) };
+}
+
+const scene = "A plain studio wall in soft evening light.";
+const background = (itemId: string): [string, object] => ["generate_background", { itemId, scene }];
+const render = (itemId: string, layout: string): [string, object] => [
+  "render_template",
+  { itemId, layout },
+];
+
+const designs = async (campaignId: string) =>
+  (await db.query.campaign.findFirst({
+    where: { id: campaignId },
+    with: {
+      assets: {
+        orderBy: { position: "asc" },
+        with: { versions: true, currentVersion: { with: { render: true } } },
+      },
+    },
+  }))!.assets;
+
+test("an approved plan becomes one design per item, with the product and the brand on it", async () => {
+  const { brandId, campaignId, runId, ids } = await approvedCampaign(
+    (products) => [item({ productId: products["Kopi Susu"] }), item({ format: "story" })],
+    { "Kopi Susu": 25_000 },
+  );
+  const [feed, story] = ids as [string, string];
+  // Two turns: the run ends by itself after the last design.
+  const { run, steps, heard } = await work(
+    runId,
+    uses(background(feed), background(story)),
+    uses(render(feed, "feed-photo"), render(story, "story-text")),
+  );
+
+  const briefing = heard(0);
+  expect(briefing).toContain(feed);
+  expect(briefing).toContain("feed-photo");
+  expect(briefing).not.toContain("feed-text");
+  expect(briefing).toContain("story-text");
+  expect(briefing.match(/"mediaType":"image\/jpeg"/g)).toHaveLength(1);
+  expect(steps.slice(-4)).toEqual([
+    "generate_background ok",
+    "generate_background ok",
+    "render_template ok",
+    "render_template ok",
+  ]);
+  expect(run).toMatchObject({ status: "done", error: null });
+
+  const made = await designs(campaignId);
+  expect(made).toMatchObject([
+    {
+      status: "ready",
+      layoutKey: "feed-photo",
+      versions: [{ version: 1, reason: "initial" }],
+      currentVersion: { render: { brandId, kind: "asset_render", width: 1080, height: 1350 } },
+    },
+    { status: "ready", layoutKey: "story-text", currentVersion: { render: { height: 1920 } } },
+  ]);
+
+  const { designDoc, render: png } = made[0]!.currentVersion!;
+  const ownBackground = await db.query.media.findFirst({
+    where: { id: designDoc.content.background!.mediaId },
+  });
+  expect(ownBackground).toMatchObject({ brandId, kind: "background" });
+  expect(storage.files.has(ownBackground!.storageKey)).toBe(true);
+
+  const picture = sharp((await storage.read(png!.storageKey))!);
+  expect(await picture.metadata()).toMatchObject({ format: "png", width: 1080, height: 1350 });
+  const photo = designDoc.layers.find(
+    (layer) => layer.type === "image" && layer.source.kind === "photo",
+  )!;
+  const [r, g, b] = await picture
+    .extract({
+      left: Math.round(photo.x + photo.width / 2),
+      top: Math.round(photo.y + photo.height / 2),
+      width: 1,
+      height: 1,
+    })
+    .raw()
+    .toBuffer();
+  expect([r, g, b]).toEqual([0x00, 0xc8, 0x53]);
+});
+
+test.each([
+  ["was rejected", ["hand" as const]],
+  ["is not checked yet", null],
+])("a photo that %s is not used", async (_, photoProblems) => {
+  const { campaignId, runId, products, ids } = await approvedCampaign(
+    (known) => [item({ productId: known["Keripik"] })],
+    { Keripik: null },
+  );
+  const { photoMediaId } = (await db.query.product.findFirst({
+    where: { id: products["Keripik"] },
+  }))!;
+  await db.update(media).set({ photoProblems }).where(eq(media.id, photoMediaId));
+
+  const { heard } = await work(
+    runId,
+    uses(background(ids[0]!)),
+    uses(render(ids[0]!, "feed-photo")),
+    uses(render(ids[0]!, "feed-text")),
+  );
+  expect(heard(0)).not.toContain("image/jpeg");
+  expect(heard(2)).toContain("Use one of: feed-text");
+  expect((await designs(campaignId))[0]!.currentVersion!.designDoc.content.photo).toBeNull();
+});
+
+test("a background does not count any more when the photo has changed since", async () => {
+  const { brandId, campaignId, runId, ids } = await approvedCampaign(
+    (products) => [item({ productId: products["Kopi Susu"] }), item()],
+    { "Kopi Susu": 25_000 },
+  );
+  const [withPhoto, without] = ids as [string, string];
+  provider = failsAfter(1, 503);
+  await work(
+    runId,
+    uses(background(withPhoto)),
+    uses(["generate_background", { itemId: without, scene: `${scene} Seen from the left.` }]),
+  );
+  await db
+    .update(media)
+    .set({ photoProblems: ["hand"] })
+    .where(and(eq(media.brandId, brandId), eq(media.kind, "product_photo")));
+
+  provider = stub;
+  const { run, heard } = await work(
+    await queueRun(brandId, campaignId),
+    uses(render(withPhoto, "feed-text")),
+    uses(background(withPhoto), background(without)),
+    uses(render(withPhoto, "feed-text"), render(without, "feed-text")),
+  );
+  expect(heard(0)).not.toContain('\\"hasBackground\\": true');
+  expect(heard(1)).toContain("its photo has changed since");
+  expect(run.status).toBe("done");
+});
+
+test("the model cannot skip the background, make a design twice or change the plan", async () => {
+  const { campaignId, runId, ids } = await approvedCampaign(() => [item(), item()]);
+  const [first, second] = ids as [string, string];
+  const { run, heard } = await work(
+    runId,
+    uses(render(first, "feed-text"), background(crypto.randomUUID()), ["plan_campaign", plan()]),
+    uses(background(first)),
+    uses(render(first, "feed-text"), render(first, "feed-text")),
+    uses(background(first), background(second)),
+    uses(render(second, "feed-text")),
+  );
+  for (const problem of ["has no background", "no such item", "The seller approved the plan"]) {
+    expect(heard(1)).toContain(problem);
+  }
+  expect(heard(3)).toContain("has its design already");
+  expect(heard(4)).toContain("has its design already");
+  expect(run.status).toBe("done");
+  expect((await designs(campaignId)).map(({ versions }) => versions.length)).toEqual([1, 1]);
+});
+
+/** Works for the first `working` pictures. */
+function failsAfter(working: number, statusCode: number): ImageProvider {
+  let made = 0;
+  return {
+    ...stub,
+    async generate(request) {
+      if (made++ < working) return stub.generate(request);
+      const details = { url: "https://example.com", requestBodyValues: {}, isRetryable: false };
+      throw new APICallError({ message: "refused", statusCode, ...details });
+    },
+  };
+}
+
+test("an image provider that stays down fails the run, and a new run makes what is missing", async () => {
+  const { brandId, campaignId, runId, ids } = await approvedCampaign(() => [item(), item()]);
+  const [first, second] = ids as [string, string];
+  provider = failsAfter(1, 503);
+  const failed = await work(
+    runId,
+    uses(
+      ["generate_background", { itemId: first, scene }],
+      ["generate_background", { itemId: second, scene: `${scene} Seen from the left.` }],
+    ),
+  );
+  expect(failed.run).toMatchObject({ status: "failed", error: "image_provider" });
+  const worked = failed.run.steps.find(
+    ({ tool, status }) => tool === "generate_background" && status === "ok",
+  )!;
+  const { itemId: done } = worked.output as { itemId: string };
+  const missing = done === first ? second : first;
+
+  provider = stub;
+  const { run, heard } = await work(
+    await queueRun(brandId, campaignId),
+    uses(background(missing)),
+    uses(render(first, "feed-text"), render(second, "feed-text")),
+  );
+  expect(heard(0).match(/\\"hasBackground\\": true/g)).toHaveLength(1);
+  expect(heard(0).match(/\\"hasBackground\\": false/g)).toHaveLength(1);
+  expect(run).toMatchObject({ status: "done", error: null });
+});
+
+test("a used up allowance pauses the run, and it goes on with the backgrounds it has", async () => {
+  const { runId, ids } = await approvedCampaign(() => [item(), item()]);
+  const [first, second] = ids as [string, string];
+  provider = failsAfter(1, 429);
+  const paused = await work(
+    runId,
+    uses(background(first)),
+    uses(["generate_background", { itemId: second, scene: `${scene} Seen from the left.` }]),
+  );
+  expect(paused.run).toMatchObject({ status: "paused", error: "provider_quota" });
+
+  provider = stub;
+  await db.update(agentRun).set({ status: "queued" }).where(eq(agentRun.id, runId));
+  const { run, heard } = await work(
+    runId,
+    uses(background(second)),
+    uses(render(first, "feed-text"), render(second, "feed-text")),
+  );
+  expect(heard(0)).toContain("make this call again");
+  expect(run).toMatchObject({ status: "done", error: null });
+});
+
+test("the model can describe another scene when the provider refuses one", async () => {
+  const { runId, ids } = await approvedCampaign(() => [item()]);
+  provider = failsAfter(0, 400);
+  const { run } = await work(
+    runId,
+    uses(background(ids[0]!)),
+    // The model gives up, so nobody can say why better than "unexpected".
+    { ...uses(), content: [], finishReason: { unified: "stop", raw: undefined } },
+  );
+  expect(run).toMatchObject({ status: "failed", error: "unexpected" });
 });

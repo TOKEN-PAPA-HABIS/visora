@@ -48,6 +48,7 @@ const withProgress = {
     with: { steps: { orderBy: { seq: "asc" } } },
   },
   planApprovals: { orderBy: { createdAt: "asc" } },
+  assets: { columns: { id: true, currentVersionId: true } },
 } as const;
 
 function findCampaign({ db, session }: { db: Database; session: Session }, id: string) {
@@ -59,17 +60,27 @@ function findCampaign({ db, session }: { db: Database; session: Session }, id: s
       agentRuns: { ...withProgress.agentRuns, limit: undefined },
       assets: {
         orderBy: { position: "asc", id: "asc" },
-        with: { product: { with: { photo: true } } },
+        with: {
+          product: { with: { photo: true } },
+          currentVersion: { columns: { id: true }, with: { render: true } },
+        },
       },
     },
   });
 }
 type Row = NonNullable<Awaited<ReturnType<typeof findCampaign>>>;
 
-function stateOf({ agentRuns, planApprovals }: Pick<Row, "agentRuns" | "planApprovals">) {
+type Progress = Pick<Row, "agentRuns" | "planApprovals"> & {
+  assets: Pick<Row["assets"][number], "currentVersionId">[];
+};
+
+function stateOf({ agentRuns, planApprovals, assets }: Progress) {
   const run = agentRuns[0]!;
   const latest = planApprovals.at(-1);
-  if (latest?.decision === "approved") return { state: "plan_approved" as const, run };
+  const approved = latest?.decision === "approved";
+  if (approved && assets.every((item) => item.currentVersionId)) {
+    return { state: "designs_ready" as const, run };
+  }
   switch (run.status) {
     case "paused":
     case "failed":
@@ -78,12 +89,17 @@ function stateOf({ agentRuns, planApprovals }: Pick<Row, "agentRuns" | "planAppr
       if (latest?.decision === "pending") {
         return { state: "plan_review" as const, run, approvalId: latest.id };
       }
+      break;
+    // Before the agent made designs, a run ended at the approval. A new one makes them.
+    case "done":
+      return { state: "failed" as const, run };
   }
-  return { state: "planning" as const, run };
+  return { state: approved ? ("plan_approved" as const) : ("planning" as const), run };
 }
 
 async function toItem(context: Context, row: Row["assets"][number]): Promise<PlanItem> {
   const { id, title, formatKey, copy, caption, publishAt } = row;
+  const render = row.currentVersion?.render ?? null;
   return {
     id,
     title,
@@ -97,6 +113,7 @@ async function toItem(context: Context, row: Row["assets"][number]): Promise<Pla
       priceIdr: row.product.priceIdr,
       photoUrl: await context.storage.signDownload(row.product.photo.storageKey),
     },
+    design: render && { imageUrl: await context.storage.signDownload(render.storageKey) },
   };
 }
 
@@ -159,14 +176,20 @@ async function toCampaign(context: Context, row: Row): Promise<Campaign> {
     changeRequests,
     run: current.run,
     steps: toSteps(row.agentRuns),
+    planApprovedAt:
+      row.planApprovals.find(({ decision }) => decision === "approved")?.decidedAt ?? null,
     changesLeft: Math.max(0, MAX_PLAN_CHANGES - row.replanCount),
     plan,
   };
 
-  if (current.state === "plan_review" || current.state === "plan_approved") {
-    if (!plan) throw new Error(`Campaign ${id} has an approval but no plan`);
-    if (current.state === "plan_approved") return { ...base, state: current.state, plan };
-    return { ...base, state: current.state, approvalId: current.approvalId, plan };
+  switch (current.state) {
+    case "plan_review":
+    case "plan_approved":
+    case "designs_ready":
+      if (!plan) throw new Error(`Campaign ${id} has an approval but no plan`);
+      return current.state === "plan_review"
+        ? { ...base, state: current.state, approvalId: current.approvalId, plan }
+        : { ...base, state: current.state, plan };
   }
   return { ...base, state: current.state };
 }
@@ -307,7 +330,7 @@ export const campaignRouter = {
       });
     }),
 
-  /** What the campaign page shows. Poll it while `state` is "planning". */
+  /** What the campaign page shows. Poll it while `state` is "planning" or "plan_approved". */
   get: protectedProcedure
     .errors(pickErrors("CAMPAIGN_NOT_FOUND"))
     .input(campaignInput)
@@ -328,7 +351,7 @@ export const campaignRouter = {
       context.db.query.campaign.findMany({
         where: { brandId: owner.id },
         orderBy: { updatedAt: "desc", id: "desc" },
-        with: { ...withProgress, assets: { columns: { id: true } } },
+        with: withProgress,
       }),
       countCampaigns(context.db, owner.id),
     ]);
@@ -347,7 +370,10 @@ export const campaignRouter = {
     };
   }),
 
-  /** Lets the agent try again after a failure, with another **Goal** when there is no plan yet. */
+  /**
+   * Lets the agent try again after a failure, for the plan or for the missing designs. It takes
+   * another **Goal** as long as there is no plan.
+   */
   retry: protectedProcedure
     .errors(pickErrors("CAMPAIGN_NOT_FOUND", "CAMPAIGN_NOT_FAILED", "CAMPAIGN_LIMIT"))
     .input(campaignInput.extend({ goal: goalSchema.optional() }))

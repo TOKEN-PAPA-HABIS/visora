@@ -447,9 +447,9 @@ apps/
       (auth)/             /sign-in, /sign-up
       (app)/home/         placeholder for now
       (app)/campaigns/    ✚ list + [id] workspace
-      (app)/brand-kit/    ✚ onboarding + gate 1
+      brand-kit/          onboarding + gate 1
       (app)/calendar/     ✚
-      (app)/media/        ✚
+      (app)/media/        products
       (app)/settings/     ✚ incl. language preferences
     src/services.ts       wiring: db, auth, queue, storage
   worker/                 consumes the job queue, runs the agent loop

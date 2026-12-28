@@ -9,6 +9,10 @@ type Props = {
   error: Campaign["run"]["error"];
 };
 
+/** The page has to ask again: the agent changes the campaign on its own in these states. */
+export const isAgentWorking = (state: Campaign["state"]) =>
+  state === "planning" || state === "plan_approved";
+
 const variants = {
   planning: "agent",
   paused: "warning",
@@ -16,7 +20,8 @@ const variants = {
   // The agent did its work; the user only has to ask for something else.
   declined: "warning",
   plan_review: "success",
-  plan_approved: "success",
+  plan_approved: "agent",
+  designs_ready: "success",
 } as const satisfies Record<Campaign["state"] | "declined", string>;
 
 export function CampaignStatus({ state, error }: Props) {
@@ -26,7 +31,7 @@ export function CampaignStatus({ state, error }: Props) {
 
   return (
     <Badge variant={variants[shown]}>
-      {state === "planning" ? <Spinner aria-hidden /> : <BadgeDot />}
+      {isAgentWorking(state) ? <Spinner aria-hidden /> : <BadgeDot />}
       {t(shown)}
     </Badge>
   );

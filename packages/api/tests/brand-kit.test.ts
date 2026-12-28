@@ -191,7 +191,7 @@ test("while the agent reads, the page follows the stages and sees what is found"
   });
 });
 
-test("a failed run can start again, a paused one is resumed", async () => {
+test("a failed or paused run can start over with the files the brand has now", async () => {
   const { client } = await seller();
   const { runId } = await client.brandKit.startReading();
   await db
@@ -199,12 +199,17 @@ test("a failed run can start again, a paused one is resumed", async () => {
     .set({ status: "paused", error: "provider_quota" })
     .where(eq(agentRun.id, runId));
   expect(await client.brandKit.current()).toMatchObject({ state: "paused", run: { id: runId } });
-  await expect(client.brandKit.startReading()).rejects.toMatchObject({ code: "READ_ACTIVE" });
+  const second = await client.brandKit.startReading();
+  expect(await client.brandKit.current()).toMatchObject({
+    state: "reading",
+    run: { id: second.runId },
+  });
+  await expect(client.agentRun.resume({ runId })).rejects.toMatchObject({ code: "RUN_NOT_PAUSED" });
 
   await db
     .update(agentRun)
     .set({ status: "failed", error: "unexpected" })
-    .where(eq(agentRun.id, runId));
+    .where(eq(agentRun.id, second.runId));
   expect(await client.brandKit.current()).toMatchObject({ state: "failed" });
   await client.brandKit.startReading();
   expect(await client.brandKit.current()).toMatchObject({ state: "reading" });
@@ -244,6 +249,10 @@ test("a change after the approval creates the next version", async () => {
   await expect(client.brandKit.startReading()).rejects.toMatchObject({
     code: "BRAND_KIT_APPROVED",
   });
+
+  // The same again is not a change.
+  const same = await client.brandKit.save({ brandKitId: kitId, tone, fonts, palette: colors });
+  expect(same).toMatchObject({ id: kitId, version: 1 });
 
   const next = await client.brandKit.save({ brandKitId: kitId, tone: { ...tone, emoji: "tidak" } });
 
@@ -356,6 +365,28 @@ test("a seller fills in the kit by hand, which ends a waiting proposal", async (
     status: "rejected",
   });
   expect(await client.agentRun.get({ runId })).toMatchObject({ status: "done" });
+});
+
+test("a kit filled in by hand cannot leave a part out", async () => {
+  const { client, logoId } = await seller();
+  const input = {
+    palette: colors,
+    fonts,
+    tone,
+    logoOnDarkMediaId: logoId,
+    logoOnLightMediaId: logoId,
+  };
+  for (const incomplete of [
+    { ...input, fonts: { ...fonts, heading: null } },
+    { ...input, logoOnDarkMediaId: undefined },
+    { ...input, tone: undefined },
+    { ...input, palette: { ...colors, accent: undefined } },
+  ]) {
+    await expect(client.brandKit.createManually(incomplete as never)).rejects.toMatchObject({
+      code: "BAD_REQUEST",
+    });
+  }
+  expect(await client.brandKit.current()).toMatchObject({ state: "upload" });
 });
 
 test("filling in by hand needs no past posts and creates no run", async () => {

@@ -84,6 +84,9 @@ function Conversation({ campaign, userName }: { campaign: Campaign; userName: st
                 userName={userName}
               />
             ))}
+            {campaign.state === "designs_ready" && (
+              <AgentMessage id="designs-ready">{t("designsReady")}</AgentMessage>
+            )}
             <AgentActions campaign={campaign} />
           </MessageScrollerContent>
         </MessageScrollerViewport>
@@ -131,7 +134,7 @@ function RoundMessages({
           <AgentLines lines={lines} error={campaign.run.error} />
         </MessageScrollerItem>
       )}
-      {answer && first && campaign.state !== "plan_approved" && (
+      {answer && first && !campaign.planApprovedAt && (
         <AgentMessage id="ready">{t("ready")}</AgentMessage>
       )}
       {answer && !first && (

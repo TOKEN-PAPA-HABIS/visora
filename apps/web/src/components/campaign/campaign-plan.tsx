@@ -1,9 +1,9 @@
 import type { Campaign } from "@visora/api/contracts/campaign";
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@visora/ui/components/empty";
 import { Skeleton } from "@visora/ui/components/skeleton";
-import { ChevronRightIcon } from "lucide-react";
 import { useTranslations } from "next-intl";
-import Link from "next/link";
+
+import { CampaignHeading } from "./campaign-heading";
 
 /**
  * The **Plan** of a **Campaign**. Undefined while the page loads. For now it only lists what the
@@ -20,17 +20,7 @@ export function CampaignPlan({ campaign }: { campaign: Campaign | undefined }) {
       aria-busy={waiting}
       className="flex min-w-0 flex-1 flex-col gap-6 p-6 lg:overflow-y-auto"
     >
-      <div className="flex flex-col gap-1.5">
-        <Link
-          href="/home"
-          className="flex w-fit items-center gap-1 rounded-sm text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
-        >
-          {t("home")}
-          <ChevronRightIcon aria-hidden className="size-2.5" />
-        </Link>
-        <h1 className="text-lg font-semibold">{plan?.name ?? t("label")}</h1>
-        {plan && <p className="text-sm text-muted-foreground">{plan.summary.keyMessage}</p>}
-      </div>
+      <CampaignHeading plan={plan} />
 
       {plan ? (
         <ol className="divide-y rounded-lg border bg-card">

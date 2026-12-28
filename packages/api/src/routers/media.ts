@@ -1,8 +1,9 @@
 import type { Database } from "@visora/db";
 import { brand, media, product } from "@visora/db/schema/brand";
+import { assetVersion } from "@visora/db/schema/campaign";
 import { readUpload } from "@visora/imaging";
 import { type Storage, TEMPORARY_PREFIX } from "@visora/storage";
-import { and, count, eq, exists, isNull, or } from "drizzle-orm";
+import { and, count, eq, exists, isNull, or, sql } from "drizzle-orm";
 import { z } from "zod";
 
 import { mediaKindSchema } from "../contracts/brand";
@@ -82,6 +83,23 @@ export async function toMediaFile(
   row: typeof media.$inferSelect,
 ): Promise<MediaFile> {
   return { ...row, url: await storage.signDownload(row.storageKey) };
+}
+
+/** A design refers to its images inside `design_doc`, where no foreign key protects them. */
+async function isInDesign(db: Database, mediaId: string) {
+  const doc = assetVersion.designDoc;
+  const [version] = await db
+    .select({ id: assetVersion.id })
+    .from(assetVersion)
+    .where(
+      or(
+        eq(assetVersion.renderMediaId, mediaId),
+        sql`${doc} #>> '{content,background,mediaId}' = ${mediaId}`,
+        sql`${doc} #>> '{content,photo,mediaId}' = ${mediaId}`,
+      ),
+    )
+    .limit(1);
+  return version !== undefined;
 }
 
 /** The **Media** is already correct at this point, so a file left behind is only worth a log line. */
@@ -241,6 +259,7 @@ export const mediaRouter = {
     .handler(async ({ input, context, errors }) => {
       const owner = await findBrand(context);
       if (!owner) throw errors.MEDIA_NOT_FOUND();
+      if (await isInDesign(context.db, input.mediaId)) throw errors.MEDIA_IN_USE();
       try {
         const [removed] = await context.db
           .delete(media)

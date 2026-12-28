@@ -1,9 +1,11 @@
 import "varlock/auto-load";
 import {
-  campaignRun,
   createAgent,
+  createBackgrounds,
   createBrandKitRun,
+  createCampaignRun,
   createCutouts,
+  createImageProvider,
   createModels,
   createPhotoCheck,
 } from "@visora/agent";
@@ -26,7 +28,10 @@ const agent = createAgent({
   // A kind that is not listed fails with a clear line in the log.
   definitions: {
     brand_kit: createBrandKitRun({ storage }),
-    campaign: campaignRun,
+    campaign: createCampaignRun({
+      storage,
+      backgrounds: createBackgrounds({ db, storage, provider: createImageProvider(ENV) }),
+    }),
   },
 });
 const photos = createPhotoCheck({

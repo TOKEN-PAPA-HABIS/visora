@@ -7,8 +7,10 @@ import { LoadError } from "@/components/load-error";
 import { orpc } from "@/utils/orpc";
 
 import { AgentPanel } from "./agent-panel";
+import { CampaignDesigns } from "./campaign-designs";
 import { CampaignNotFound } from "./campaign-not-found";
 import { CampaignPlan } from "./campaign-plan";
+import { isAgentWorking } from "./campaign-status";
 
 const POLL_MS = 1500;
 
@@ -31,7 +33,8 @@ export function CampaignWorkspace({
   } = useQuery(
     orpc.campaign.get.queryOptions({
       input: { campaignId },
-      refetchInterval: ({ state }) => (state.data?.state === "planning" ? POLL_MS : false),
+      refetchInterval: ({ state }) =>
+        state.data && isAgentWorking(state.data.state) ? POLL_MS : false,
     }),
   );
 
@@ -48,7 +51,11 @@ export function CampaignWorkspace({
   return (
     <main className="flex flex-1 flex-col lg:h-[calc(100svh-2.75rem)] lg:flex-none lg:flex-row">
       <AgentPanel campaign={campaign} userName={userName} />
-      <CampaignPlan campaign={campaign} />
+      {campaign?.planApprovedAt ? (
+        <CampaignDesigns campaign={campaign} />
+      ) : (
+        <CampaignPlan campaign={campaign} />
+      )}
     </main>
   );
 }

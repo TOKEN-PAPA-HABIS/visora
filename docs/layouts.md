@@ -49,7 +49,7 @@ The four presets and their margins are in `src/formats.ts`. No text is smaller t
 | `text(slot, { … })`                     | A text as large as `width` × `height` and `sizes` allow                                                            |
 | `button({ … })`                         | The call to action. Its text gets the colour that reads best on the button                                         |
 | `logo("dark" or "light", box)`          | The logo version for that kind of background                                                                       |
-| `photo(box)`                            | The cut-out product, as large as the box allows                                                                    |
+| `photo(box)`                            | The cut-out product, as large as the box allows. It is drawn with a soft shadow                                    |
 | `stack(blocks, { top or bottom, gap })` | The blocks under each other. Empty ones take no space, and `top` and `bottom` of the result tell you where it ends |
 | `readableOn(role)`                      | The palette role that reads best on that colour                                                                    |
 

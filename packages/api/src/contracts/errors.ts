@@ -21,14 +21,14 @@ export const errors = {
   },
   UPLOAD_NOT_FOUND: { status: 404, message: "The upload expired or no file was sent" },
   MEDIA_NOT_FOUND: { status: 404, message: "No such file in this brand" },
-  MEDIA_IN_USE: { status: 409, message: "A brand kit version uses this file" },
+  MEDIA_IN_USE: { status: 409, message: "A brand kit version or a design uses this file" },
 
   FILES_MISSING: {
     status: 409,
     message: "Reading needs a logo and enough past posts",
     data: z.object({ missing: z.array(requiredFileSchema) }),
   },
-  READ_ACTIVE: { status: 409, message: "The agent is reading, paused or waiting for an approval" },
+  READ_ACTIVE: { status: 409, message: "The agent is reading or waiting for an approval" },
   BRAND_KIT_APPROVED: { status: 409, message: "The brand already has an approved brand kit" },
   NO_PROPOSAL: { status: 409, message: "There is no proposed brand kit to read again" },
   REREAD_LIMIT: { status: 429, message: "No re-reads left today" },

@@ -49,7 +49,8 @@ function useProblemText() {
 }
 
 /** What the agent says when it stopped, with the button that lets it go on. */
-export function AgentActions({ campaign: { id, state, run } }: { campaign: Campaign }) {
+export function AgentActions({ campaign }: { campaign: Campaign }) {
+  const { id, state, run, planApprovedAt } = campaign;
   const t = useTranslations("campaign.agent");
 
   if (state !== "paused" && state !== "failed") return null;
@@ -59,7 +60,13 @@ export function AgentActions({ campaign: { id, state, run } }: { campaign: Campa
         t("declined")
       ) : (
         // A new stop starts without the error of the last one.
-        <Continue key={`${run.id} ${state}`} campaignId={id} runId={run.id} state={state} />
+        <Continue
+          key={`${run.id} ${state}`}
+          campaignId={id}
+          runId={run.id}
+          state={state}
+          designing={planApprovedAt !== null}
+        />
       )}
     </AgentMessage>
   );
@@ -69,10 +76,13 @@ function Continue({
   campaignId,
   runId,
   state,
+  designing,
 }: {
   campaignId: string;
   runId: string;
   state: "paused" | "failed";
+  /** The plan is approved, so some designs may exist already. */
+  designing: boolean;
 }) {
   const t = useTranslations("campaign.agent");
   const problemText = useProblemText();
@@ -85,7 +95,7 @@ function Continue({
 
   return (
     <div ref={ref}>
-      {t(state)}
+      {t(designing ? `${state}Designs` : state)}
       <Button
         variant="outline"
         size="sm"
@@ -109,7 +119,7 @@ function Continue({
 
 /** Where the user writes to the agent, until the plan is approved. */
 export function AgentInput({ campaign }: { campaign: Campaign }) {
-  if (campaign.state === "plan_approved") return null;
+  if (campaign.planApprovedAt) return null;
   if (campaign.run.error === "goal_declined") return <NewGoal campaignId={campaign.id} />;
   return <ChangeRequest campaign={campaign} />;
 }

@@ -9,8 +9,9 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@visora/ui/components/dropdown-menu";
-import { LogOutIcon } from "lucide-react";
+import { LogOutIcon, PackageIcon, PaletteIcon } from "lucide-react";
 import { useTranslations } from "next-intl";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 
@@ -48,6 +49,15 @@ export function UserMenu({ name, email }: { name: string; email: string }) {
             <p className="font-medium text-foreground">{name}</p>
             <p>{email}</p>
           </DropdownMenuLabel>
+          <DropdownMenuSeparator />
+          <DropdownMenuItem render={<Link href="/brand-kit" />}>
+            <PaletteIcon />
+            {t("brandKit")}
+          </DropdownMenuItem>
+          <DropdownMenuItem render={<Link href="/media" />}>
+            <PackageIcon />
+            {t("products")}
+          </DropdownMenuItem>
           <DropdownMenuSeparator />
           <DropdownMenuItem onClick={signOut}>
             <LogOutIcon />

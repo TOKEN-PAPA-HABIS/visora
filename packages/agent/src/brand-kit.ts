@@ -8,6 +8,7 @@ import {
   paletteInputSchema,
   withShares,
 } from "@visora/db/values/brand";
+import { MIN_TEXT_CONTRAST } from "@visora/design-doc/contrast";
 import { fonts } from "@visora/fonts";
 import { prepareLogo } from "@visora/imaging/logo";
 import { contrast, extractPalette } from "@visora/imaging/palette";
@@ -18,6 +19,7 @@ import { eq } from "drizzle-orm";
 import { z } from "zod";
 
 import { type AgentToolName, type RunContext, type RunDefinition, defineTool } from "./definition";
+import { readFile } from "./read-file";
 import { assertRunning, findStep } from "./run-state";
 
 const categories: Record<BrandCategory, string> = {
@@ -36,9 +38,6 @@ const fontList = fonts
   )
   .join("\n");
 
-/** The **Brand check** asks this of all text, so a kit below it could never pass. */
-const MIN_CONTRAST = 4.5;
-
 const instructions = `You are Visora's brand designer. A small Indonesian seller gives you their brand profile, their logo and some past posts. You propose a brand kit that looks and sounds like the brand they already have. The seller is not a designer and checks your proposal before it is used for every later design.
 
 Work in this order:
@@ -55,7 +54,7 @@ Give every role one colour. Copy hex codes exactly from extract_palette. Only wh
 - mainBackground: the dark colour most typical of the brand, for full backgrounds.
 - secondaryBackground: a second dark or medium colour, for panels next to it.
 - accent: the colour that draws attention, for prices and buttons.
-- headingOnDark: a light colour for headings on the dark backgrounds. Its contrast with mainBackground must be at least ${MIN_CONTRAST}:1, so choose a darker mainBackground when the brand's main colour is bright.
+- headingOnDark: a light colour for headings on the dark backgrounds. Its contrast with mainBackground must be at least ${MIN_TEXT_CONTRAST}:1, so choose a darker mainBackground when the brand's main colour is bright.
 - lightBackground: the lightest colour, for light designs with dark text.
 Give each colour a short Indonesian name that a seller would understand, such as "Cokelat Kopi".
 
@@ -74,11 +73,7 @@ ${fontList}`;
 
 /** The run that proposes a **Brand kit** from the brand's profile, logo and **Past posts**. */
 export function createBrandKitRun({ storage }: { storage: Storage }): RunDefinition {
-  async function readFile({ storageKey }: { storageKey: string }) {
-    const bytes = await storage.read(storageKey);
-    if (!bytes) throw new Error(`The file ${storageKey} is missing in storage`);
-    return bytes;
-  }
+  const readMedia = ({ storageKey }: { storageKey: string }) => readFile(storage, storageKey);
 
   async function findLogo({ db, run }: RunContext) {
     const logo = await db.query.media.findFirst({ where: { brandId: run.brandId, kind: "logo" } });
@@ -110,7 +105,7 @@ export function createBrandKitRun({ storage }: { storage: Storage }): RunDefinit
       { type: "text", text: `Brand profile:\n${JSON.stringify(facts, null, 2)}` },
     ];
     const addImage = async (label: string, file: { storageKey: string }) => {
-      const image = await shrinkForModel(await readFile(file));
+      const image = await shrinkForModel(await readMedia(file));
       content.push(
         { type: "text", text: label },
         { type: "file", data: image, mediaType: "image/jpeg" },
@@ -170,7 +165,7 @@ export function createBrandKitRun({ storage }: { storage: Storage }): RunDefinit
         inputSchema: z.object({}),
         async execute(_, context) {
           const logo = await findLogo(context);
-          const { suits, variant } = await prepareLogo(await readFile(logo));
+          const { suits, variant } = await prepareLogo(await readMedia(logo));
           const variantId = variant && (await saveVariant(context, logo.id, variant));
           return preparedLogoSchema.parse({
             logoOnDarkMediaId: suits === "dark" ? logo.id : variantId,
@@ -185,7 +180,7 @@ export function createBrandKitRun({ storage }: { storage: Storage }): RunDefinit
         inputSchema: z.object({}),
         async execute(_, context) {
           const files = [await findLogo(context), ...(await findPastPosts(context))];
-          return { colors: await extractPalette(await Promise.all(files.map(readFile))) };
+          return { colors: await extractPalette(await Promise.all(files.map(readMedia))) };
         },
       }),
 
@@ -210,9 +205,9 @@ export function createBrandKitRun({ storage }: { storage: Storage }): RunDefinit
           };
 
           const readable = contrast(palette.headingOnDark.hex, palette.mainBackground.hex);
-          if (readable < MIN_CONTRAST) {
+          if (readable < MIN_TEXT_CONTRAST) {
             throw new Error(
-              `headingOnDark on mainBackground has a contrast of ${readable.toFixed(1)}:1. It must be at least ${MIN_CONTRAST}:1: choose a lighter heading or a darker background`,
+              `headingOnDark on mainBackground has a contrast of ${readable.toFixed(1)}:1. It must be at least ${MIN_TEXT_CONTRAST}:1: choose a lighter heading or a darker background`,
             );
           }
 
@@ -238,10 +233,17 @@ export function createBrandKitRun({ storage }: { storage: Storage }): RunDefinit
         },
       }),
     },
+    // The user's approval is the last thing that happens.
+    async isDone({ db, run }) {
+      const approved = await db.query.approval.findFirst({
+        where: { agentRunId: run.id, decision: "approved" },
+      });
+      return !!approved;
+    },
+
     approval: {
       description:
         "Shows the saved proposal to the seller and waits for their decision. Call it after propose_brand_kit has succeeded, never in the same turn.",
-      endsRun: true,
       async subject({ db, run }) {
         const proposed = await db.query.brandKit.findFirst({
           where: { brandId: run.brandId, status: "proposed" },

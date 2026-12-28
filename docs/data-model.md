@@ -52,7 +52,7 @@ erDiagram
   media {
     uuid id PK
     uuid brand_id FK
-    enum kind "logo, logo_variant, product_photo, place_photo, past_post, asset_render"
+    enum kind "logo, logo_variant, product_photo, place_photo, past_post, background, asset_render"
     text storage_key
     text cutout_key "product_photo only"
     int cutout_width
@@ -78,7 +78,7 @@ erDiagram
 - `brand_kit` rows are versions (ADR 0005). `status = proposed` is waiting for its **Approval**, and the user's changes are saved on that row; an approved version never changes; a version with `source = user` is created `approved`. The active kit is the brand's highest approved `version`.
 - `logo` is the one file the seller uploaded for the agent to read. `logo_variant` is a logo made or uploaded for one background only. A kit's two logos can be of either kind. A new `logo` replaces the old one; an old one that a kit version uses becomes a `logo_variant`, so a brand always has at most one `logo`.
 - `brand_kit.logo_on_dark_media_id` is the logo to put **on a dark background**, and `logo_on_light_media_id` the one for a light background. The names are about the design, not the colour of the logo or the app theme.
-- `media` holds uploads and the PNG render of every **Asset version** (`kind = asset_render`), because the Media page lists both. `cutout_key` is the product photo with its background removed and the empty space around it cut away, so it has its own size. The worker makes it (ADR 0012).
+- `media` holds uploads and the PNG render of every **Asset version** (`kind = asset_render`), because the Media page lists both. `kind = background` is the generated picture behind a design; the layers of `design_doc` point at it. No foreign key protects an image inside a `design_doc`, so `media.remove` looks there itself. `cutout_key` is the product photo with its background removed and the empty space around it cut away, so it has its own size. The worker makes it (ADR 0012).
 - `media.photo_problems` is the result of the **Photo check**: null before it has run, an empty list for a photo that passed, and otherwise the reasons why it was rejected (`photoProblems` in `values/brand.ts`).
 - A **Product** is a product photo plus a name and an optional price, so `product.photo_media_id` is unique.
 - `user.display_language` and `user.content_language` are Better Auth `additionalFields`, read with the session. There is no preference table. They are declared in `createAuth`; both default to `id`.
@@ -212,6 +212,7 @@ erDiagram
 - `campaign.name` and `plan` are null until the agent proposes the **Plan**; only the **Goal** exists at the start. `period_start` and `period_end` stay null when the **Goal** gives no dates.
 - **Plan items are `asset` rows** in `planned` status; there is no plan-item table. The **Plan** summary lives in `campaign.plan`.
 - `asset.changed_by_user` marks a **Plan item** the user added or edited. The agent has to keep it when it makes the **Plan** again, and the flag stays while the texts do.
+- `asset.status` goes from `planned` to `ready` with the first render. Until the **Brand check** exists, nothing sets `generating` or `qc_failed`.
 - `asset.current_version_id` is nullable (no version exists until the first render) and points at the latest `asset_version`.
 - `asset_version.render_media_id` is null until the PNG is stored, and the `qc_*` columns are null until the **Brand check** has run on that version. An in-place edit clears the `qc_*` columns until the check runs again.
 - `asset_version.design_doc` is a `DesignDoc` (`docs/layouts.md`). It keeps the text and photo it was made from, so an old version stays complete. `asset.copy` is the text the **Plan** asked for.
@@ -220,7 +221,7 @@ erDiagram
 - `approval.decided_at` is set exactly when `decision` is no longer `pending` (CHECK constraint).
 - `approval.agent_run_id` is the run waiting on the decision. Deciding the approval enqueues that run's resume job (ADR 0002).
 - `agent_run.asset_id` is set only for `kind = revision`; `campaign_id` is null only for `kind = brand_kit` (CHECK constraint).
-- `agent_step` is the activity log the UI polls; `(run_id, seq)` is unique. `tool_call_id` links a step to its call in `agent_run.messages`: a step whose call is not in there belongs to a turn that was never saved, and is deleted when that turn runs again.
+- `agent_step` is the activity log the UI polls; `(run_id, seq)` is unique. `tool_call_id` links a step to its call in `agent_run.messages`: a step whose call is not in there belongs to a turn that was never saved, and is deleted when that turn runs again. The `output` of a `generate_background` step holds the item, the `background_cache` key of its picture and the photo the scene was made for, which is how `render_template` finds it.
 - The `export` table is `campaignExport` in TypeScript, because `export` is a reserved word.
 - `export_item` links an export to the exact versions it contains.
 - `scheduled_post.asset_id` is unique: one reminder per **Asset**, created when an asset with a `publish_at` is approved.

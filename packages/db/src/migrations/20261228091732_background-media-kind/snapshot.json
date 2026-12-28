@@ -1,0 +1,42 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "2df34282-5479-4416-81c8-414aef6e3e51",
+  "prevIds": [
+    "09fe2f71-bea2-4632-ad3a-d29ae41a45b7"
+  ],
+  "footprints": [
+    {
+      "statementType": "alter_enum",
+      "statementTarget": [
+        "enum",
+        "public",
+        "media_kind"
+      ],
+      "writes": [
+        "s|enum|public.media_kind"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "alter",
+      "key": "enums\u0000[\"public\",\"media_kind\"]",
+      "set": {
+        "values": [
+          "logo",
+          "logo_variant",
+          "product_photo",
+          "place_photo",
+          "past_post",
+          "background",
+          "asset_render"
+        ]
+      }
+    }
+  ]
+}
