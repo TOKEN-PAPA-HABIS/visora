@@ -15,7 +15,7 @@ Authorization (who may touch which row) is checked inside procedures, against `c
 
 ## Pages
 
-`app/(auth)/layout.tsx` sends signed-in users to `/home`, and `app/(app)/layout.tsx` sends guests to `/sign-in`. Put every page that needs a user under `(app)`.
+`app/(auth)/layout.tsx` sends signed-in users to `/`, which opens `/home`, or `/brand-kit` while the user has no approved **Brand kit**, and `app/(app)/layout.tsx` sends guests to `/sign-in`. Put every page that needs a user under `(app)`. `/brand-kit` is the exception: onboarding has its own frame, so its page checks the session itself.
 
 ## User preferences
 

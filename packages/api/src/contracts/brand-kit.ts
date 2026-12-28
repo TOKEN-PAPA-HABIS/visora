@@ -90,7 +90,7 @@ export const brandKitStateSchema = z.discriminatedUnion("state", [
         .nullable(),
     }),
   }),
-  /** Continue with `agentRun.resume` or `brandKit.createManually`. */
+  /** Continue with `agentRun.resume`, `brandKit.startReading` or `brandKit.createManually`. */
   z.object({ state: z.literal("paused"), run: agentRunProgressSchema }),
   /** Continue with `brandKit.startReading` or `brandKit.createManually`. */
   z.object({ state: z.literal("failed"), run: agentRunProgressSchema }),

@@ -4,12 +4,13 @@ import { isDefinedError } from "@orpc/client";
 import { revalidateLogic, useForm } from "@tanstack/react-form";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { MAX_CAMPAIGNS_PER_MONTH, goalSchema } from "@visora/api/contracts/campaign";
-import { Alert, AlertTitle } from "@visora/ui/components/alert";
+import { Alert, AlertAction, AlertTitle } from "@visora/ui/components/alert";
 import { Button } from "@visora/ui/components/button";
 import { FieldError } from "@visora/ui/components/field";
 import { Textarea } from "@visora/ui/components/textarea";
 import { CircleAlertIcon } from "lucide-react";
 import { useTranslations } from "next-intl";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { z } from "zod";
 
@@ -80,6 +81,18 @@ export function GoalBox() {
           <AlertTitle className="font-normal">
             {t(`problems.${problem}`, { limit: MAX_CAMPAIGNS_PER_MONTH })}
           </AlertTitle>
+          {problem === "BRAND_KIT_REQUIRED" && (
+            <AlertAction>
+              <Button
+                variant="outline"
+                size="sm"
+                nativeButton={false}
+                render={<Link href="/brand-kit" />}
+              >
+                {t("openBrandKit")}
+              </Button>
+            </AlertAction>
+          )}
         </Alert>
       )}
       <form.Field name={FIELD}>

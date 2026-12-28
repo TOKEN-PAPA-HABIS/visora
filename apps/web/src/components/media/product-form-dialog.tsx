@@ -29,19 +29,17 @@ import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { z } from "zod";
 
-import { focusFirstError } from "@/components/auth/auth-form";
 import { FormField } from "@/components/form-field";
+import { focusFirstError } from "@/lib/focus-first-error";
+import { acceptFor, findFileProblem, uploadMedia } from "@/lib/upload-media";
 import { orpc } from "@/utils/orpc";
 
 import {
-  PRODUCT_PHOTO_ACCEPT,
   type ProductFileError,
   type ProductServerError,
   parsePriceIdr,
   toProductServerError,
-  uploadProductPhoto,
-  validateProductPhotoFile,
-} from "./upload-product-photo";
+} from "./product-input";
 
 const PHOTO_TRIGGER_ID = "product-photo-trigger";
 const tipKeys = ["eyeLevel", "goodLight", "wholeProduct", "noHand", "clearPlastic"] as const;
@@ -90,8 +88,8 @@ export function ProductFormDialog({
       let photoMediaId: string | undefined;
       if (selectedFile) {
         if (uploadedRef.current?.file !== selectedFile) {
-          const mediaId = await uploadProductPhoto(selectedFile);
-          uploadedRef.current = { file: selectedFile, mediaId };
+          const { id } = await uploadMedia("product_photo", selectedFile);
+          uploadedRef.current = { file: selectedFile, mediaId: id };
         }
         photoMediaId = uploadedRef.current.mediaId;
       }
@@ -202,7 +200,7 @@ export function ProductFormDialog({
     const file = event.target.files?.[0];
     if (!file) return;
 
-    const validationError = validateProductPhotoFile(file);
+    const validationError = findFileProblem("product_photo", file);
     if (validationError) {
       setSelectedFile(null);
       setPhotoError(validationError);
@@ -292,7 +290,7 @@ export function ProductFormDialog({
               <input
                 ref={fileInputRef}
                 type="file"
-                accept={PRODUCT_PHOTO_ACCEPT}
+                accept={acceptFor("product_photo")}
                 onChange={handleFileChange}
                 className="sr-only"
                 tabIndex={-1}

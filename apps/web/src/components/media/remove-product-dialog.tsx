@@ -19,7 +19,7 @@ import { toast } from "sonner";
 
 import { orpc } from "@/utils/orpc";
 
-import { toProductServerError } from "./upload-product-photo";
+import { toProductServerError } from "./product-input";
 
 export function RemoveProductDialog({
   open,

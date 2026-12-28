@@ -8,6 +8,7 @@ import {
   paletteInputSchema,
   withShares,
 } from "@visora/db/values/brand";
+import { MIN_TEXT_CONTRAST } from "@visora/design-doc/contrast";
 import { fonts } from "@visora/fonts";
 import { prepareLogo } from "@visora/imaging/logo";
 import { contrast, extractPalette } from "@visora/imaging/palette";
@@ -36,9 +37,6 @@ const fontList = fonts
   )
   .join("\n");
 
-/** The **Brand check** asks this of all text, so a kit below it could never pass. */
-const MIN_CONTRAST = 4.5;
-
 const instructions = `You are Visora's brand designer. A small Indonesian seller gives you their brand profile, their logo and some past posts. You propose a brand kit that looks and sounds like the brand they already have. The seller is not a designer and checks your proposal before it is used for every later design.
 
 Work in this order:
@@ -55,7 +53,7 @@ Give every role one colour. Copy hex codes exactly from extract_palette. Only wh
 - mainBackground: the dark colour most typical of the brand, for full backgrounds.
 - secondaryBackground: a second dark or medium colour, for panels next to it.
 - accent: the colour that draws attention, for prices and buttons.
-- headingOnDark: a light colour for headings on the dark backgrounds. Its contrast with mainBackground must be at least ${MIN_CONTRAST}:1, so choose a darker mainBackground when the brand's main colour is bright.
+- headingOnDark: a light colour for headings on the dark backgrounds. Its contrast with mainBackground must be at least ${MIN_TEXT_CONTRAST}:1, so choose a darker mainBackground when the brand's main colour is bright.
 - lightBackground: the lightest colour, for light designs with dark text.
 Give each colour a short Indonesian name that a seller would understand, such as "Cokelat Kopi".
 
@@ -210,9 +208,9 @@ export function createBrandKitRun({ storage }: { storage: Storage }): RunDefinit
           };
 
           const readable = contrast(palette.headingOnDark.hex, palette.mainBackground.hex);
-          if (readable < MIN_CONTRAST) {
+          if (readable < MIN_TEXT_CONTRAST) {
             throw new Error(
-              `headingOnDark on mainBackground has a contrast of ${readable.toFixed(1)}:1. It must be at least ${MIN_CONTRAST}:1: choose a lighter heading or a darker background`,
+              `headingOnDark on mainBackground has a contrast of ${readable.toFixed(1)}:1. It must be at least ${MIN_TEXT_CONTRAST}:1: choose a lighter heading or a darker background`,
             );
           }
 
