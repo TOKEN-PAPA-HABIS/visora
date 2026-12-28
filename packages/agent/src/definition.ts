@@ -47,6 +47,11 @@ export type RunDefinition = {
   maxTurns: number;
   firstMessages(context: RunContext): Promise<ModelMessage[]>;
   tools: Partial<Record<Exclude<AgentToolName, "request_approval">, AgentTool>>;
+  /**
+   * True when nothing is left to do: the run then ends without another model call. A model that stops
+   * before that makes the run fail. Without it, the run is done when the model stops.
+   */
+  isDone?(context: RunContext): Promise<boolean>;
   approval: {
     /** Tells the model when to call `request_approval`. */
     description: string;
@@ -54,10 +59,7 @@ export type RunDefinition = {
     subject(context: RunContext): Promise<ApprovalSubject>;
     /** What the model should know after a rejection, besides the decision and the note. */
     whenRejected?(context: RunContext): Promise<Record<string, JSONValue>>;
-    /**
-     * True when nothing is left to do once the user approves: the run then ends without another
-     * model call. Ending without ever asking for the **Approval** makes such a run fail.
-     */
-    endsRun?: boolean;
+    /** Messages for the model after an approval, with the work that comes next. */
+    whenApproved?(context: RunContext): Promise<ModelMessage[]>;
   };
 };

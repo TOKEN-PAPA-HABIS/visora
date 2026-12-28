@@ -10,6 +10,7 @@ import { z } from "zod";
 
 import type { Cutout } from "./cutout";
 import { describeError } from "./provider-error";
+import { readFile } from "./read-file";
 
 const instructions = `You check a product photo that a small seller uploaded. A program cuts the product out of the photo and puts it on an advert. You get the photo, and then the cut-out on grey.
 
@@ -67,12 +68,6 @@ export function createPhotoCheck({
   model,
   log = console,
 }: PhotoCheckDeps) {
-  async function readFile(key: string) {
-    const bytes = await storage.read(key);
-    if (!bytes) throw new Error(`The file ${key} is gone`);
-    return bytes;
-  }
-
   async function findProblems(
     mediaId: string,
     photo: Uint8Array,
@@ -82,7 +77,7 @@ export function createPhotoCheck({
     const cutout = await findCutout(mediaId);
     if (!cutout) return ["no_product"];
 
-    const images = [photo, await readFile(cutout.storageKey)];
+    const images = [photo, await readFile(storage, cutout.storageKey)];
     const { output, usage } = await generateText({
       model,
       instructions,
@@ -134,7 +129,7 @@ export function createPhotoCheck({
       const photo = await findUnchecked(mediaId);
       if (!photo) return;
       try {
-        const bytes = await readFile(photo.storageKey);
+        const bytes = await readFile(storage, photo.storageKey);
         await save(mediaId, await findProblems(mediaId, bytes, signal));
       } catch (error) {
         log.error(`[photo] ${mediaId} was not checked: ${describeError(error)}`);

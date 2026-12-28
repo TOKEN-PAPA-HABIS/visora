@@ -1,0 +1,1 @@
+ALTER TYPE "media_kind" ADD VALUE 'background' BEFORE 'asset_render';

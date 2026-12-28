@@ -23,6 +23,8 @@ export const agentRunErrors = [
   "turn_limit",
   /** The **Goal** has nothing to do with promotional content. */
   "goal_declined",
+  /** The image provider kept failing, for another reason than quota. */
+  "image_provider",
   "unexpected",
 ] as const;
 export const agentRunErrorSchema = z.enum(agentRunErrors);
@@ -64,7 +66,16 @@ export const planSavedSchema = z.object({
   reply: z.string().nullable(),
 });
 
-/** Every tool an Agent step can record. The tools that make the designs join when they are built. */
+/** What `generate_background` leaves on its **Agent step**, for `render_template`. */
+export const backgroundMadeSchema = z.object({
+  itemId: z.uuid(),
+  /** The key of the picture in `background_cache`. */
+  promptHash: z.string(),
+  /** The product photo the scene is made for. */
+  photoId: z.uuid().nullable(),
+});
+
+/** Every tool an Agent step can record. */
 export const agentTools = [
   ...brandKitTools,
   "get_brand_kit",
@@ -72,6 +83,9 @@ export const agentTools = [
   "plan_campaign",
   /** Ends the run when the **Goal** does not fit. */
   "decline_goal",
+  /** These two make a design for each item of an approved **Plan**. */
+  "generate_background",
+  "render_template",
 ] as const;
 export const agentToolSchema = z.enum(agentTools);
 

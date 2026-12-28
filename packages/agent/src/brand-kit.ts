@@ -19,6 +19,7 @@ import { eq } from "drizzle-orm";
 import { z } from "zod";
 
 import { type AgentToolName, type RunContext, type RunDefinition, defineTool } from "./definition";
+import { readFile } from "./read-file";
 import { assertRunning, findStep } from "./run-state";
 
 const categories: Record<BrandCategory, string> = {
@@ -72,11 +73,7 @@ ${fontList}`;
 
 /** The run that proposes a **Brand kit** from the brand's profile, logo and **Past posts**. */
 export function createBrandKitRun({ storage }: { storage: Storage }): RunDefinition {
-  async function readFile({ storageKey }: { storageKey: string }) {
-    const bytes = await storage.read(storageKey);
-    if (!bytes) throw new Error(`The file ${storageKey} is missing in storage`);
-    return bytes;
-  }
+  const readMedia = ({ storageKey }: { storageKey: string }) => readFile(storage, storageKey);
 
   async function findLogo({ db, run }: RunContext) {
     const logo = await db.query.media.findFirst({ where: { brandId: run.brandId, kind: "logo" } });
@@ -108,7 +105,7 @@ export function createBrandKitRun({ storage }: { storage: Storage }): RunDefinit
       { type: "text", text: `Brand profile:\n${JSON.stringify(facts, null, 2)}` },
     ];
     const addImage = async (label: string, file: { storageKey: string }) => {
-      const image = await shrinkForModel(await readFile(file));
+      const image = await shrinkForModel(await readMedia(file));
       content.push(
         { type: "text", text: label },
         { type: "file", data: image, mediaType: "image/jpeg" },
@@ -168,7 +165,7 @@ export function createBrandKitRun({ storage }: { storage: Storage }): RunDefinit
         inputSchema: z.object({}),
         async execute(_, context) {
           const logo = await findLogo(context);
-          const { suits, variant } = await prepareLogo(await readFile(logo));
+          const { suits, variant } = await prepareLogo(await readMedia(logo));
           const variantId = variant && (await saveVariant(context, logo.id, variant));
           return preparedLogoSchema.parse({
             logoOnDarkMediaId: suits === "dark" ? logo.id : variantId,
@@ -183,7 +180,7 @@ export function createBrandKitRun({ storage }: { storage: Storage }): RunDefinit
         inputSchema: z.object({}),
         async execute(_, context) {
           const files = [await findLogo(context), ...(await findPastPosts(context))];
-          return { colors: await extractPalette(await Promise.all(files.map(readFile))) };
+          return { colors: await extractPalette(await Promise.all(files.map(readMedia))) };
         },
       }),
 
@@ -236,10 +233,17 @@ export function createBrandKitRun({ storage }: { storage: Storage }): RunDefinit
         },
       }),
     },
+    // The user's approval is the last thing that happens.
+    async isDone({ db, run }) {
+      const approved = await db.query.approval.findFirst({
+        where: { agentRunId: run.id, decision: "approved" },
+      });
+      return !!approved;
+    },
+
     approval: {
       description:
         "Shows the saved proposal to the seller and waits for their decision. Call it after propose_brand_kit has succeeded, never in the same turn.",
-      endsRun: true,
       async subject({ db, run }) {
         const proposed = await db.query.brandKit.findFirst({
           where: { brandId: run.brandId, status: "proposed" },

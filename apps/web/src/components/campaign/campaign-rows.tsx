@@ -16,7 +16,7 @@ import Link from "next/link";
 import { LoadError } from "@/components/load-error";
 import { orpc } from "@/utils/orpc";
 
-import { CampaignStatus } from "./campaign-status";
+import { CampaignStatus, isAgentWorking } from "./campaign-status";
 
 const POLL_MS = 5000;
 
@@ -26,7 +26,7 @@ export function CampaignRows() {
   const { data, isPending, refetch, isFetching } = useQuery(
     orpc.campaign.list.queryOptions({
       refetchInterval: ({ state }) =>
-        state.data?.campaigns.some((campaign) => campaign.state === "planning") ? POLL_MS : false,
+        state.data?.campaigns.some((campaign) => isAgentWorking(campaign.state)) ? POLL_MS : false,
     }),
   );
 

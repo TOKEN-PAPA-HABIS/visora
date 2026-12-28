@@ -386,8 +386,9 @@
       "paused": "Paused",
       "failed": "Failed",
       "plan_review": "Plan ready",
-      "plan_approved": "Approved",
-      "declined": "Needs another request"
+      "plan_approved": "Making designs…",
+      "declined": "Needs another request",
+      "designs_ready": "Designs ready"
     },
     "agent": {
       "title": "Visora agent",
@@ -406,7 +407,9 @@
         "change": "{value, plural, =0 {Changing the plan} one {Changed the plan, now # post} other {Changed the plan, now # posts}}",
         "correct": "Correcting the plan",
         "approval": "Waiting for your approval",
-        "approved": "You approved the plan"
+        "approved": "You approved the plan",
+        "backgrounds": "{value, plural, =0 {Making the backgrounds} one {Making the background of # design} other {Making the backgrounds of # designs}}",
+        "designs": "Adding the texts, photos and logo"
       },
       "stepStatus": {
         "done": "Done",
@@ -418,8 +421,9 @@
       },
       "reasons": {
         "provider_quota": "AI credit has run out for now.",
-        "turn_limit": "The agent did not find a plan that fits.",
-        "unexpected": "Something went wrong on our side."
+        "turn_limit": "The agent could not finish this.",
+        "unexpected": "Something went wrong on our side.",
+        "image_provider": "The image service has a problem right now."
       },
       "paused": "Your request is saved. Click Continue in a little while, and I go on from my last step.",
       "failed": "Your request is saved. Please try again.",
@@ -443,13 +447,37 @@
         "send": "Send",
         "tooShort": "Write at least {min} characters."
       },
-      "stale": "This campaign has just changed. Check it first, then try again if you still need to."
+      "stale": "This campaign has just changed. Check it first, then try again if you still need to.",
+      "designsReady": "All designs are ready. Have a look.",
+      "pausedDesigns": "The finished designs are saved. Click Continue in a little while, and I make the rest.",
+      "failedDesigns": "The finished designs are saved. Click Try again, and I make the rest."
     },
     "plan": {
       "label": "Campaign plan",
       "home": "Home",
       "emptyTitle": "No plan yet",
       "emptyText": "The agent has not finished this plan."
+    },
+    "designs": {
+      "label": "Campaign designs",
+      "image": "Design “{title}”",
+      "formats": {
+        "feed": "Feed 4:5",
+        "story": "Story 9:16",
+        "listing": "Listing 1:1",
+        "banner": "Banner"
+      },
+      "status": {
+        "ready": "Done",
+        "making": "Making…",
+        "paused": "Paused",
+        "failed": "Failed"
+      },
+      "missing": {
+        "making": "Making the design…",
+        "paused": "Not made yet",
+        "failed": "Could not be made"
+      }
     },
     "notFound": {
       "title": "Campaign not found",

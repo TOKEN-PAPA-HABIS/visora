@@ -39,6 +39,13 @@ export const planItemSchema = planItemInputSchema.omit({ productId: true }).exte
       photoUrl: z.string(),
     })
     .nullable(),
+  /** The finished design, or null while there is none. */
+  design: z
+    .object({
+      /** A PNG in the size of the **Format**. Short-lived, like every file link. */
+      imageUrl: z.string(),
+    })
+    .nullable(),
 });
 export type PlanItem = z.infer<typeof planItemSchema>;
 
@@ -65,6 +72,8 @@ const base = z.object({
    * the last **Plan** the user saw. What came after it failed and was done again.
    */
   steps: z.array(planStepSchema),
+  /** Set once the user has approved the plan. From then on the agent makes the designs. */
+  planApprovedAt: z.date().nullable(),
   changesLeft: z.int().min(0).max(MAX_PLAN_CHANGES),
   /** Null until the agent has made one. It stays visible while the agent makes the next one. */
   plan: planSchema.nullable(),
@@ -74,11 +83,11 @@ const base = z.object({
 export const campaignSchema = z.discriminatedUnion("state", [
   /** The agent makes a plan, or a new one after a note. Poll while in this state. */
   base.extend({ state: z.literal("planning") }),
-  /** Continue with `agentRun.resume`. */
+  /** Before the plan was ready or, with `planApprovedAt`, a design. Continue with `agentRun.resume`. */
   base.extend({ state: z.literal("paused") }),
   /**
-   * Continue with `campaign.retry`. When `run.error` is `goal_declined`, ask for another goal and
-   * send it along.
+   * Continue with `campaign.retry`, which keeps the plan and the designs there are. When `run.error`
+   * is `goal_declined`, ask for another goal and send it along.
    */
   base.extend({ state: z.literal("failed") }),
   /** The plan waits for its **Approval**, and its items can be changed. */
@@ -87,7 +96,10 @@ export const campaignSchema = z.discriminatedUnion("state", [
     plan: planSchema,
     approvalId: z.uuid(),
   }),
+  /** The agent makes the designs. Poll while in this state. */
   base.extend({ state: z.literal("plan_approved"), plan: planSchema }),
+  /** Every item has its design. */
+  base.extend({ state: z.literal("designs_ready"), plan: planSchema }),
 ]);
 export type Campaign = z.infer<typeof campaignSchema>;
 
