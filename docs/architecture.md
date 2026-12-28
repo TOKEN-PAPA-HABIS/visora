@@ -59,6 +59,7 @@ media.completeUpload  → check the real content, write brands/<brand>/<kind>/<i
 - **The bucket is private.** Rows store keys; every response signs a new link. A view link stays the same for half an hour, so a polling page does not load its images again.
 - **Two addresses:** the app uses `S3_ENDPOINT`, and links are signed for `S3_PUBLIC_ENDPOINT`, because a link works only for the host it was signed for.
 - **A file never changes under its key.** Store a changed file under a new key, because browsers cache the old one.
+- In the browser, `uploadMedia` and `tryUpload` (`apps/web/src/lib/upload-media.ts`) do all three calls, with progress and a reason for the user when a file is refused.
 - **Uploads nobody completes** are deleted by the storage server after about a day (the `tmp/` rule in `setUpBucket`).
 - Never serve an SVG that a user uploaded: it can carry scripts.
 

@@ -1,10 +1,5 @@
 import { ORPCError } from "@orpc/client";
-import { MAX_UPLOAD_BYTES, uploadTypes } from "@visora/api/contracts/media";
 import { MAX_PRICE_IDR } from "@visora/api/contracts/product";
-
-import { client } from "@/utils/orpc";
-
-export const PRODUCT_PHOTO_ACCEPT = uploadTypes.product_photo.join(",");
 
 export type ProductFileError = "FILE_TOO_BIG" | "UNSUPPORTED_FILE";
 
@@ -27,34 +22,6 @@ const knownServerErrors = new Set<ProductServerError>([
   "PHOTO_IN_USE",
   "PRODUCT_NOT_FOUND",
 ]);
-
-/** Checks file size and MIME type before requesting a signed upload URL. */
-export function validateProductPhotoFile(file: File): ProductFileError | null {
-  if (file.size > MAX_UPLOAD_BYTES) return "FILE_TOO_BIG";
-  if (!uploadTypes.product_photo.includes(file.type)) return "UNSUPPORTED_FILE";
-  return null;
-}
-
-/** Uploads a product photo in three steps: requestUpload, PUT file, completeUpload. */
-export async function uploadProductPhoto(file: File): Promise<string> {
-  const target = await client.media.requestUpload({
-    kind: "product_photo",
-    mime: file.type,
-    sizeBytes: file.size,
-  });
-
-  const response = await fetch(target.url, {
-    method: target.method,
-    headers: target.headers,
-    body: file,
-  });
-  if (!response.ok) {
-    throw new Error(`Upload failed (${response.status})`);
-  }
-
-  const uploaded = await client.media.completeUpload({ uploadId: target.uploadId });
-  return uploaded.id;
-}
 
 /** Maps an oRPC or network error to a translation key under `products.errors`. */
 export function toProductServerError(error: unknown): ProductServerError {

@@ -21,7 +21,7 @@ function errorKey({ status, code }: NonNullable<AuthResult["error"]>): AuthError
 }
 
 /**
- * Sends a sign-in or sign-up request, then opens Home in the user's display language.
+ * Sends a sign-in or sign-up request, then opens the app in the user's display language.
  * `error` is a key under `auth.errors`.
  */
 export function useAuthRequest() {
@@ -44,7 +44,7 @@ export function useAuthRequest() {
     }
 
     startRedirect(() => {
-      router.replace("/home");
+      router.replace("/");
       router.refresh();
     });
   }
