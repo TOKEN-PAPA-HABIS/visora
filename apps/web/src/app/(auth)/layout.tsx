@@ -10,7 +10,7 @@ export default async function AuthLayout({ children }: { children: React.ReactNo
   const session = await auth.api.getSession({ headers: await headers() });
 
   if (session) {
-    redirect("/home");
+    redirect("/");
   }
 
   return (

@@ -74,6 +74,283 @@
     "empty": "Belum ada kampanye",
     "emptyText": "Mulai dengan menulis kebutuhan konten di kolom atas."
   },
+  "onboarding": {
+    "stepsLabel": "Langkah persiapan",
+    "stepDone": "(selesai)",
+    "steps": {
+      "profile": "Profil brand",
+      "upload": "Unggah aset",
+      "kit": "Brand kit"
+    },
+    "stepOf": "Langkah {step} dari {total}",
+    "back": "Kembali",
+    "next": "Lanjut",
+    "saveAndExit": "Simpan & keluar",
+    "exit": "Keluar",
+    "loading": "Memuat…",
+    "openingHome": "Membuka Beranda…",
+    "saveFailed": "Kami tidak bisa menyimpan profil brand. Periksa koneksi internet, lalu coba lagi.",
+    "actionFailed": "Belum berhasil. Periksa koneksi internet, lalu coba lagi.",
+    "filesMissing": "Unggah logo dan minimal 3 postingan dulu.",
+    "profile": {
+      "title": "Tentang brand",
+      "description": "Kami gunakan untuk menulis teks dan ide konten yang cocok untuk pelanggan Anda.",
+      "name": "Nama brand",
+      "namePlaceholder": "Contoh: Toko Kopi Senja",
+      "category": "Kategori",
+      "categories": {
+        "food_drink": "Kuliner",
+        "fashion": "Fashion",
+        "beauty": "Kecantikan",
+        "crafts": "Kerajinan",
+        "services": "Jasa",
+        "other": "Lainnya"
+      },
+      "city": "Kota",
+      "cityPlaceholder": "Contoh: Bogor",
+      "mainCustomer": "Pelanggan utama",
+      "mainCustomerPlaceholder": "Contoh: mahasiswa di sekitar kampus",
+      "errors": {
+        "name": "Nama brand belum diisi",
+        "category": "Pilih satu kategori",
+        "city": "Kota belum diisi",
+        "mainCustomer": "Tulis siapa yang paling sering membeli"
+      }
+    },
+    "upload": {
+      "title": "Unggah logo dan postingan lama",
+      "description": "Minimal 1 logo dan {count} postingan. Dari sini kami mengenali warna dan font brand Anda.",
+      "alreadyRead": "Brand kit Anda sudah dibuat dari file sebelumnya. Kalau Anda mengubah file di sini, pilih “Baca ulang” di langkah berikutnya.",
+      "logo": "Logo",
+      "logoName": "Logo brand",
+      "replaceLogo": "Ganti logo",
+      "replace": "Ganti",
+      "logoFormats": "1 file PNG, JPG, WEBP, atau SVG · maks {size} MB",
+      "pastPosts": "Postingan lama",
+      "postName": "Postingan {number}",
+      "postFormats": "{min} sampai {max} file PNG, JPG, atau WEBP · maks {size} MB per file",
+      "drop": "Tarik file ke sini atau <link>pilih dari perangkat</link>",
+      "full": "Sudah {max} postingan. Hapus salah satu untuk menambah yang lain.",
+      "refused": "{count} file tidak ditambahkan, karena maksimal {max} postingan.",
+      "ready": "{count} siap",
+      "uploading": "{count} mengunggah",
+      "failed": "{count} gagal",
+      "sending": "{size} · mengunggah {percent}%",
+      "checking": "{size} · memeriksa file",
+      "progress": "Mengunggah {name}",
+      "done": "Siap",
+      "replaceFile": "Ganti file",
+      "retry": "Coba lagi",
+      "remove": "Hapus {name}",
+      "cancel": "Batalkan {name}",
+      "removeFailed": "File belum terhapus. Periksa koneksi internet, lalu coba lagi.",
+      "waiting": "Menunggu unggahan selesai",
+      "missing": {
+        "logo": "Unggah logo dulu",
+        "past_posts": "Unggah {count} postingan lagi",
+        "both": "Unggah logo dan {count} postingan lagi"
+      },
+      "manualPrompt": "Belum punya cukup postingan?"
+    },
+    "manual": {
+      "open": "Isi manual",
+      "title": "Isi brand kit manual",
+      "description": "Pilih sendiri logo, warna, font, dan gaya bahasa brand Anda. Semuanya bisa diubah lagi nanti.",
+      "logoGone": "Logo ini sudah tidak ada. Unggah logo lagi."
+    },
+    "reading": {
+      "description": "Sedang membaca logo dan {count} postingan. Biasanya kurang dari 1 menit.",
+      "progress": "Proses membaca",
+      "stage": "{step} dari {total} · {name}",
+      "stages": {
+        "prepare_logo": "menyiapkan logo",
+        "extract_palette": "mengambil warna",
+        "propose_brand_kit": "memilih font dan gaya bahasa",
+        "request_approval": "menyiapkan hasil"
+      },
+      "wait": "Anda boleh menutup halaman ini"
+    },
+    "stopped": {
+      "paused": "Pembacaan dijeda",
+      "failed": "Brand kit belum berhasil dibuat",
+      "noCredit": "Kredit AI sedang habis.",
+      "trouble": "Ada gangguan di sistem kami.",
+      "next": "File Anda tetap tersimpan. Coba lagi beberapa saat lagi, atau isi brand kit Anda sendiri.",
+      "retry": "Coba lagi"
+    },
+    "review": {
+      "title": "Cek brand kit {brand}",
+      "description": "Kami menyusunnya dari logo dan {count} postingan. Ubah yang belum pas, lalu setujui.",
+      "approve": "Setujui brand kit",
+      "noRereads": "Jatah baca ulang hari ini habis"
+    },
+    "notes": {
+      "logo": "dari 1 file",
+      "colors": "5 warna dari {count} postingan",
+      "fonts": "mirip font di file Anda",
+      "tone": "dari {count} postingan"
+    },
+    "reread": {
+      "open": "Baca ulang",
+      "title": "Baca ulang logo dan postingan?",
+      "description": "Kami menyusun brand kit baru dari file Anda. Perubahan yang Anda buat di halaman ini akan hilang.",
+      "left": "Sisa {left} dari {limit} kali hari ini.",
+      "cancel": "Batal",
+      "confirm": "Baca ulang",
+      "filesMissing": "Unggah logo dan minimal 3 postingan dulu, lalu baca ulang.",
+      "limit": "Jatah baca ulang hari ini habis. Coba lagi besok, atau ubah bagian yang belum pas.",
+      "failed": "Belum berhasil. Periksa koneksi internet, lalu coba lagi."
+    },
+    "approved": {
+      "title": "Brand kit disetujui",
+      "text": "Versi {version} dipakai untuk semua desain berikutnya."
+    }
+  },
+  "brandKit": {
+    "title": "Brand Kit",
+    "edit": "Ubah",
+    "fillIn": "Isi",
+    "save": "Simpan",
+    "cancel": "Batal",
+    "close": "Tutup",
+    "missing": {
+      "all": "Belum lengkap: {parts}",
+      "logo": "logo",
+      "logoOnDark": "logo untuk latar gelap",
+      "logoOnLight": "logo untuk latar terang",
+      "palette": "warna",
+      "headingFont": "font judul",
+      "bodyFont": "font isi",
+      "tone": "gaya bahasa"
+    },
+    "errors": {
+      "changed": "Brand kit ini baru saja berubah di tempat lain. Periksa lagi, lalu coba simpan ulang.",
+      "notSaved": "Perubahan belum tersimpan. Periksa koneksi internet, lalu coba lagi."
+    },
+    "logo": {
+      "title": "Logo",
+      "logoOnDark": "Untuk latar gelap",
+      "logoOnLight": "Untuk latar terang",
+      "uploadFirst": "Unggah logo · PNG, JPG, WEBP, atau SVG",
+      "uploading": "Mengunggah logo",
+      "replaceShort": "Ganti",
+      "upload": {
+        "logoOnDark": "Unggah logo untuk latar gelap",
+        "logoOnLight": "Unggah logo untuk latar terang"
+      },
+      "replace": {
+        "logoOnDark": "Ganti logo untuk latar gelap",
+        "logoOnLight": "Ganti logo untuk latar terang"
+      },
+      "missing": {
+        "logoOnDark": "Logo Anda sulit terlihat di latar gelap. Unggah satu versi lagi yang berwarna terang.",
+        "logoOnLight": "Logo Anda sulit terlihat di latar terang. Unggah satu versi lagi yang berwarna gelap."
+      }
+    },
+    "colors": {
+      "title": "Warna",
+      "edit": "Ubah warna",
+      "editDescription": "Klik kotak warna untuk memilih, atau tulis kodenya.",
+      "roles": {
+        "mainBackground": "Latar utama",
+        "secondaryBackground": "Latar kedua",
+        "accent": "Aksen dan tombol",
+        "headingOnDark": "Judul di latar utama",
+        "lightBackground": "Latar terang"
+      },
+      "choose": "Pilih warna: {role}",
+      "pick": "Pilih warna",
+      "hex": "Kode warna",
+      "name": "Nama warna",
+      "namePlaceholder": "Nama warna (opsional)",
+      "hexInvalid": "Pilih warna, atau tulis 6 angka dan huruf A–F. Contoh: #2B1B12",
+      "hardToRead": "Warna judul terlalu mirip dengan latar utama, jadi judulnya akan sulit dibaca."
+    },
+    "fonts": {
+      "title": "Font",
+      "edit": "Ubah font",
+      "editDescription": "Pilih font yang paling mirip dengan postingan Anda.",
+      "heading": "Judul",
+      "body": "Isi",
+      "label": {
+        "heading": "Font judul",
+        "body": "Font isi"
+      },
+      "pick": {
+        "heading": "Pilih font judul",
+        "body": "Pilih font isi"
+      },
+      "toChoose": "{count} perlu dipilih",
+      "missing": {
+        "heading": "Font judul belum kami kenali. Pilih yang paling mirip dengan postingan Anda.",
+        "body": "Font isi belum kami kenali. Pilih yang paling mirip dengan postingan Anda.",
+        "both": "Font Anda belum kami kenali. Pilih yang paling mirip dengan postingan Anda."
+      },
+      "samples": {
+        "heading": "Diskon 20% minggu ini",
+        "body": "Berlaku untuk semua produk, 12–14 Desember."
+      },
+      "styles": {
+        "serif": "Berkait",
+        "sans": "Tanpa kait",
+        "rounded": "Membulat",
+        "slab": "Kait tebal",
+        "handwritten": "Tulisan tangan",
+        "display": "Dekoratif"
+      }
+    },
+    "tone": {
+      "title": "Gaya bahasa",
+      "edit": "Ubah gaya bahasa",
+      "editDescription": "Kami memakainya saat menulis teks di desain Anda.",
+      "empty": "Belum diatur",
+      "nothing": "Tidak ada",
+      "rows": {
+        "tone": "Nada",
+        "address": "Sapaan",
+        "emoji": "Emoji",
+        "avoid": "Hindari"
+      },
+      "placeholders": {
+        "tone": "Contoh: santai dan akrab",
+        "address": "Contoh: kamu, bukan Anda",
+        "emoji": "Contoh: 1–2 per teks, tidak di judul",
+        "avoid": "Contoh: huruf besar semua"
+      },
+      "avoidHint": "Opsional. Satu hal per baris.",
+      "errors": {
+        "tone": "Tulis nada bicara brand Anda",
+        "address": "Tulis cara Anda menyapa pelanggan",
+        "emoji": "Tulis kapan emoji dipakai, atau “tanpa emoji”",
+        "avoid": "Paling banyak {lines} baris, masing-masing {length} karakter"
+      }
+    },
+    "preview": {
+      "title": "Pratinjau",
+      "feed": "Feed",
+      "story": "Story",
+      "label": "Contoh desain {format} dengan brand kit ini",
+      "empty": "Pratinjau muncul setelah logo dan warna diisi.",
+      "note": "Ini hanya pratinjau. Desain final dibuat setelah Anda menyetujui rencana kampanye.",
+      "sample": {
+        "headline": "Diskon 20%",
+        "subline": "Untuk semua produk, minggu ini saja",
+        "cta": "Pesan sekarang"
+      }
+    },
+    "approved": {
+      "version": "Versi {version}, disetujui {date}.",
+      "description": "Setiap perubahan menjadi versi baru, dan desain yang sudah ada tidak ikut berubah.",
+      "saved": "Tersimpan. Versi {version} dipakai untuk desain berikutnya."
+    }
+  },
+  "uploadErrors": {
+    "HEIC": "Format HEIC belum didukung. Ubah ke JPG, lalu unggah ulang.",
+    "FILE_TOO_BIG": "File lebih dari {size} MB. Perkecil dulu, lalu unggah ulang.",
+    "UNSUPPORTED_FILE": "File ini tidak bisa dibaca. Pakai file gambar PNG, JPG, atau WEBP.",
+    "TOO_MANY_PAST_POSTS": "Sudah ada {max} postingan. Hapus salah satu dulu.",
+    "unknown": "Unggahan terputus. Periksa koneksi internet, lalu coba lagi."
+  },
   "home": {
     "title": "Beranda",
     "campaigns": "Kampanye",
@@ -98,7 +375,8 @@
       "BRAND_KIT_REQUIRED": "Setujui Brand Kit Anda dulu. Agen memakai warna, font, dan gaya bahasanya untuk menyusun rencana.",
       "CAMPAIGN_LIMIT": "Jatah {limit} kampanye bulan ini sudah terpakai. Anda bisa membuat kampanye lagi bulan depan.",
       "unknown": "Kami tidak bisa memulai kampanye. Periksa koneksi internet, lalu coba lagi."
-    }
+    },
+    "openBrandKit": "Siapkan Brand Kit"
   },
   "campaign": {
     "title": "Kampanye",
@@ -180,6 +458,8 @@
   },
   "account": {
     "menu": "Akun",
+    "brandKit": "Brand Kit",
+    "products": "Produk",
     "signOut": "Keluar",
     "signOutFailed": "Kami tidak bisa mengeluarkan Anda. Coba lagi.",
     "theme": "Tema tampilan",

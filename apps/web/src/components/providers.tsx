@@ -16,7 +16,8 @@ export default function Providers({ children }: { children: React.ReactNode }) {
     <ThemeProvider attribute="class" defaultTheme="dark" enableSystem disableTransitionOnChange>
       <QueryClientProvider client={queryClient}>
         <TooltipProvider>{children}</TooltipProvider>
-        <ReactQueryDevtools />
+        {/* In the other corners it covers the buttons of onboarding. */}
+        <ReactQueryDevtools buttonPosition="top-left" />
       </QueryClientProvider>
       <Toaster />
     </ThemeProvider>
