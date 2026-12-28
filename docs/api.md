@@ -84,7 +84,10 @@ Reading real files needs the worker (`bun run dev` starts it) and a key in `apps
 
 ## Server-side data
 
-When a server component needs data, it calls the router in-process through a server-side oRPC client, not by importing `db` into the page. That client does not exist yet. The first feature that needs it adds `apps/web/src/utils/orpc.server.ts`, built with `createRouterClient(appRouter, { context: ... })` from `@orpc/server`, with the context built from `services.ts` and the request headers. That feature also updates this section.
+A server component calls the router in-process through `apps/web/src/utils/orpc.server.ts`, as the signed-in user, and never imports `db`:
+
+- `serverClient` calls a procedure directly. Use it when only the server needs the answer, as `app/page.tsx` does to choose where the user goes.
+- `serverOrpc` has the same query keys as `orpc`. Use it to fill the browser's cache, so a screen opens with its data: `prefetchQuery` in the page, then `HydrationBoundary` around the client component. `app/brand-kit/page.tsx` is the example. A query that fails here is asked again by the browser.
 
 Session gating alone (for example, redirect to `/sign-in`) uses `auth.api.getSession` directly. See `docs/auth.md`.
 
