@@ -22,6 +22,10 @@ export function amountsIn(text: string): number[] {
   });
 }
 
+/** The rest of a text, to compare two texts that may name other amounts. */
+export const withoutAmounts = (text: string) =>
+  text.replace(NUMBER, (match) => (amountsIn(match).length > 0 ? " " : match));
+
 export const percentagesIn = (text: string): number[] =>
   [...text.matchAll(PERCENTAGE)].map(([, number]) => Number(number!.replace(",", ".")));
 

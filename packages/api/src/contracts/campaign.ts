@@ -129,6 +129,8 @@ export const campaignListSchema = z.object({
       /** Why the newest run is paused or failed. */
       error: agentRunErrorSchema.nullable(),
       itemCount: z.int().nonnegative(),
+      /** How many finished designs did not pass their **Brand check**. */
+      failedChecks: z.int().nonnegative(),
       period: planSchema.shape.period,
       updatedAt: z.date(),
     }),

@@ -389,7 +389,7 @@
       "plan_approved": "Membuat desain…",
       "declined": "Perlu permintaan lain",
       "designs_ready": "Desain siap",
-      "unsolved": "Perlu dicek"
+      "checkFailed": "Perlu dicek"
     },
     "agent": {
       "title": "Agen Visora",
@@ -413,7 +413,7 @@
         "designs": "Menyusun teks, foto, dan logo",
         "checks": "Cek brand tiap desain",
         "fixes": "Memperbaiki desain yang belum lolos",
-        "unsolved": "{value} desain belum lolos cek"
+        "checkFailed": "{value} desain belum lolos cek"
       },
       "stepStatus": {
         "done": "Selesai",
@@ -452,7 +452,7 @@
         "tooShort": "Tulis dulu, minimal {min} karakter."
       },
       "stale": "Kampanye ini baru saja berubah. Periksa dulu, lalu coba lagi bila masih perlu.",
-      "designsReady": "{unsolved, plural, =0 {Semua desain sudah jadi dan lolos cek. Silakan dilihat.} other {Semua desain sudah jadi, tetapi {unsolved} belum lolos cek. Alasannya ada di bawah desainnya.}}",
+      "designsReady": "{failed, plural, =0 {Semua desain sudah jadi. Silakan dilihat.} other {Semua desain sudah jadi, tetapi {failed} belum lolos cek. Alasannya ada di bawah desainnya.}}",
       "pausedDesigns": "Desain yang sudah jadi tetap tersimpan. Klik Lanjutkan beberapa saat lagi, dan saya buat sisanya.",
       "failedDesigns": "Desain yang sudah jadi tetap tersimpan. Klik Coba lagi, dan saya buat sisanya."
     },
@@ -597,7 +597,7 @@
         "paused": "Dijeda",
         "failed": "Gagal",
         "passed": "Lolos {score}",
-        "unsolved": "Perlu dicek {score}"
+        "checkFailed": "Perlu dicek {score}"
       },
       "missing": {
         "making": "Membuat desain…",
@@ -610,7 +610,7 @@
         "cta": "Tombol ajakan"
       },
       "problems": {
-        "contrast": "{slot} kurang terbaca (kontras {contrast}:1, minimal 4,5:1).",
+        "contrast": "{slot} kurang terbaca (kontras {contrast}:1, minimal {minimum}:1).",
         "too_long": "{slot} terlalu panjang untuk desain ini.",
         "spelling": "{slot}: “{wrong}” sepertinya salah ketik. Mungkin maksudnya “{correct}”.",
         "price": "{slot}: Rp{amount} tidak cocok dengan harga di daftar produk Anda.",

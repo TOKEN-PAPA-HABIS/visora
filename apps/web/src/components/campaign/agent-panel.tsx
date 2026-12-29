@@ -18,7 +18,7 @@ import { UserAvatar } from "@/components/user-avatar";
 import { AgentActions, AgentInput } from "./agent-actions";
 import { AgentLines } from "./agent-lines";
 import { AgentMessage } from "./agent-message";
-import { type Round, countUnsolved, toRounds } from "./agent-rounds";
+import { type Round, countFailedChecks, toRounds } from "./agent-rounds";
 import { CampaignStatus } from "./campaign-status";
 import { CONVERSATION } from "./use-keep-focus";
 
@@ -51,7 +51,7 @@ export function AgentPanel({ campaign, userName }: Props) {
             <CampaignStatus
               state={campaign.state}
               error={campaign.run.error}
-              unsolved={countUnsolved(campaign.plan)}
+              failedChecks={countFailedChecks(campaign.plan)}
             />
           )}
         </div>
@@ -92,7 +92,7 @@ function Conversation({ campaign, userName }: { campaign: Campaign; userName: st
             ))}
             {campaign.state === "designs_ready" && (
               <AgentMessage id="designs-ready">
-                {t("designsReady", { unsolved: countUnsolved(campaign.plan) })}
+                {t("designsReady", { failed: countFailedChecks(campaign.plan) })}
               </AgentMessage>
             )}
             <AgentActions campaign={campaign} />

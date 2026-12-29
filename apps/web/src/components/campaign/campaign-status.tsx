@@ -8,7 +8,7 @@ type Props = {
   /** Why the run is paused or failed. */
   error: Campaign["run"]["error"];
   /** How many finished designs did not pass the **Brand check**. */
-  unsolved?: number;
+  failedChecks?: number;
 };
 
 /** The page has to ask again: the agent changes the campaign on its own in these states. */
@@ -24,12 +24,12 @@ const variants = {
   plan_review: "success",
   plan_approved: "agent",
   designs_ready: "success",
-  unsolved: "warning",
-} as const satisfies Record<Campaign["state"] | "declined" | "unsolved", string>;
+  checkFailed: "warning",
+} as const satisfies Record<Campaign["state"] | "declined" | "checkFailed", string>;
 
-function toShown({ state, error, unsolved = 0 }: Props) {
+function toShown({ state, error, failedChecks = 0 }: Props) {
   if (state === "failed" && error === "goal_declined") return "declined";
-  return state === "designs_ready" && unsolved > 0 ? "unsolved" : state;
+  return state === "designs_ready" && failedChecks > 0 ? "checkFailed" : state;
 }
 
 export function CampaignStatus(props: Props) {

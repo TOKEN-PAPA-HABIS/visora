@@ -389,7 +389,7 @@
       "plan_approved": "Making designs…",
       "declined": "Needs another request",
       "designs_ready": "Designs ready",
-      "unsolved": "Needs a look"
+      "checkFailed": "Needs a look"
     },
     "agent": {
       "title": "Visora agent",
@@ -413,7 +413,7 @@
         "designs": "Adding the texts, photos and logo",
         "checks": "Brand check for each design",
         "fixes": "Correcting designs that did not pass",
-        "unsolved": "{value, plural, one {# design} other {# designs}} did not pass the check"
+        "checkFailed": "{value, plural, one {# design} other {# designs}} did not pass the check"
       },
       "stepStatus": {
         "done": "Done",
@@ -452,7 +452,7 @@
         "tooShort": "Write at least {min} characters."
       },
       "stale": "This campaign has just changed. Check it first, then try again if you still need to.",
-      "designsReady": "{unsolved, plural, =0 {All designs are ready and passed the check. Have a look.} other {All designs are ready, but {unsolved} did not pass the check. You can read why below the design.}}",
+      "designsReady": "{failed, plural, =0 {All designs are ready. Have a look.} other {All designs are ready, but {failed} did not pass the check. You can read why below the design.}}",
       "pausedDesigns": "The finished designs are saved. Click Continue in a little while, and I make the rest.",
       "failedDesigns": "The finished designs are saved. Click Try again, and I make the rest."
     },
@@ -597,7 +597,7 @@
         "paused": "Paused",
         "failed": "Failed",
         "passed": "Passed {score}",
-        "unsolved": "Needs a look {score}"
+        "checkFailed": "Needs a look {score}"
       },
       "missing": {
         "making": "Making the design…",
@@ -610,7 +610,7 @@
         "cta": "Call to action"
       },
       "problems": {
-        "contrast": "{slot} is hard to read (contrast {contrast}:1, at least 4.5:1 needed).",
+        "contrast": "{slot} is hard to read (contrast {contrast}:1, at least {minimum}:1 needed).",
         "too_long": "{slot} is too long for this design.",
         "spelling": "{slot}: “{wrong}” looks like a typo. Perhaps you mean “{correct}”.",
         "price": "{slot}: Rp{amount} does not match the price in your product list.",

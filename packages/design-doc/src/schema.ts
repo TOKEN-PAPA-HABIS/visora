@@ -38,7 +38,7 @@ export const designContentSchema = z.object({
   background: z.object({ mediaId: z.uuid() }).nullable(),
   /** The cut-out product photo, with the size of the cut-out. */
   photo: sizeSchema.extend({ mediaId: z.uuid() }).nullable(),
-  /** Text colours the user chose instead of the ones of the **Layout**. */
+  /** Text colours the user or an **Auto-fix** chose instead of the ones of the **Layout**. */
   colors: z.partialRecord(textSlotSchema, paletteRoleSchema).optional(),
 });
 export type DesignContent = z.infer<typeof designContentSchema>;

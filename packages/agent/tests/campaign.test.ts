@@ -830,8 +830,8 @@ test("a misspelled word is corrected, and nothing else in the approved texts", a
   expect(heard(3)).toContain('"wrong":"sekrang"');
   expect(heard(4)).toContain("This is the design that failed");
   expect(heard(5)).toContain("nothing is wrong with it");
-  expect(heard(6)).toContain("These words have to stay: pesan");
-  expect(heard(7)).toContain("add nothing");
+  expect(heard(6)).toContain('Write \\"Pesan sekarang\\"');
+  expect(heard(7)).toContain("correct only what is wrong");
   expect(run).toMatchObject({ status: "done", error: null });
   const [made] = await designs(campaignId);
   expect(made).toMatchObject({
@@ -894,7 +894,7 @@ test("a text that does not fit is shortened, without a new price or discount", a
     runId,
     ...first,
     fix({ copy: { headline: "Diskon 50% untuk pelanggan setia" } }),
-    fix({ copy: { headline: "Pelanggan setia cukup bayar Rp10.000" } }),
+    fix({ copy: { headline: "Diskon untuk pelanggan setia Rp10.000" } }),
     fix({ copy: { headline: "Diskon 20% untuk pelanggan setia" } }),
     uses(check(id)),
   );
@@ -987,23 +987,24 @@ test("after two corrections a design that still fails is left to the seller", as
   expect(made).toMatchObject({ status: "qc_failed", currentVersion: { version: 3 } });
 });
 
-test("a problem of the brand kit itself gets one correction, not two", async () => {
-  const { campaignId, runId, id, first, fix } = await oneDesign(
+test("nothing is corrected when only another brand kit would help", async () => {
+  const { campaignId, runId, first } = await oneDesign(
     {},
     { mainBackground: "#F7D046", secondaryBackground: "#F2A541", accent: "#FFE08A" },
   );
-  const { run, heard } = await work(
-    runId,
-    ...first,
-    uses(["generate_background", { itemId: id, scene: "Plain soft light on a dark wall." }]),
-    fix({}),
-    uses(check(id)),
-  );
-  expect(heard(3)).toContain('"better":null');
-  expect(heard(3)).toContain('"fixesLeft":2');
+  const { run } = await work(runId, ...first);
   expect(run).toMatchObject({ status: "done", error: null });
   const [made] = await designs(campaignId);
-  expect(made).toMatchObject({ status: "qc_failed", currentVersion: { version: 2 } });
+  expect(made).toMatchObject({ status: "qc_failed", currentVersion: { version: 1 } });
+});
+
+test("an answer in the wrong shape is asked for again", async () => {
+  findings = () => (checks.length === 1 ? { words: [{ slot: "logo" }] } : {});
+  const { campaignId, runId, first } = await oneDesign();
+  const { run } = await work(runId, ...first);
+  expect(run).toMatchObject({ status: "done", error: null });
+  expect(checks).toHaveLength(2);
+  expect((await designs(campaignId))[0]).toMatchObject({ status: "ready" });
 });
 
 test.each([

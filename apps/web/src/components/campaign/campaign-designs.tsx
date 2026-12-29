@@ -1,4 +1,5 @@
 import type { Campaign, PlanItem } from "@visora/api/contracts/campaign";
+import { MIN_TEXT_CONTRAST } from "@visora/design-doc/contrast";
 import { formats } from "@visora/design-doc/formats";
 import { Badge, BadgeDot } from "@visora/ui/components/badge";
 import { Skeleton } from "@visora/ui/components/skeleton";
@@ -102,7 +103,7 @@ function DesignBadge({ design, missing: reason }: { design: Design | null; missi
     >
       <BadgeDot />
       {check
-        ? t(check.passed ? "passed" : "unsolved", { score: check.score })
+        ? t(check.passed ? "passed" : "checkFailed", { score: check.score })
         : t(design ? "ready" : reason)}
     </Badge>
   );
@@ -148,8 +149,8 @@ function ProblemText({ problem }: { problem: Problem }) {
     case "contrast":
       return t("problems.contrast", {
         slot: t(`slots.${problem.slot}`),
-        // Rounded down, so that 4.48 does not read as the 4.5 it has to be.
-        contrast: format.number(Math.floor(problem.contrast * 10) / 10),
+        contrast: format.number(problem.contrast),
+        minimum: format.number(MIN_TEXT_CONTRAST),
       });
     case "too_long":
       return t("problems.too_long", { slot: t(`slots.${problem.slot}`) });

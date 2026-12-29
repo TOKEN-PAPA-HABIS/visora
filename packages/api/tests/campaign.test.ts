@@ -355,6 +355,8 @@ test("a design is hidden until its check is done, then it shows what is wrong an
 
   const finished = await client.campaign.get({ campaignId });
   expect(finished.state).toBe("designs_ready");
+  const { campaigns } = await client.campaign.list();
+  expect(campaigns).toMatchObject([{ state: "designs_ready", failedChecks: 1 }]);
   expect(finished.plan!.items.map(({ design }) => design)).toMatchObject([
     { check: null, corrections: [] },
     {

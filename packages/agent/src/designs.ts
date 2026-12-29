@@ -11,8 +11,10 @@ import {
   createDesign,
   layoutsFor,
   paletteRoleSchema,
+  paletteRoles,
   textSlotSchema,
 } from "@visora/design-doc";
+import { isReadable } from "@visora/design-doc/contrast";
 import type { ImageSource } from "@visora/design-doc/draw";
 import { renderPng } from "@visora/design-doc/png";
 import type { StoredImage } from "@visora/imaging";
@@ -80,19 +82,28 @@ type Version = Item["versions"][number];
 const isOpen = ({ status }: Pick<Item, "status">) =>
   status === "planned" || status === "generating";
 
+type Palette = DesignBrand["palette"];
+
 /**
- * How many corrections the agent may still make. None after one that did not help against a problem
- * of the **Brand kit** itself: colours that are not readable on each other, or a logo that does not
- * show on them. Another background would only cost money.
+ * Whether only another **Brand kit** solves this. A text lies on shade in the main background
+ * colour, and the call to action on a button, so another picture changes nothing.
  */
-function fixesLeft(versions: Pick<Version, "reason" | "qcReport">[]) {
-  const [last, before] = versions.toReversed().map(({ qcReport }) =>
-    (qcReport?.problems ?? []).flatMap((problem) => {
-      if (problem.type === "logo") return ["logo"];
-      return problem.type === "contrast" && !problem.better ? [problem.slot] : [];
-    }),
+const needsOtherColors = (problem: BrandProblem, palette: Palette) =>
+  problem.type === "contrast" &&
+  !problem.better &&
+  (problem.slot === "cta" ||
+    !paletteRoles.some((role) => isReadable(palette[role].hex, palette.mainBackground.hex)));
+
+/** How many corrections the agent may still make. None when they would only cost money. */
+function fixesLeft(versions: Pick<Version, "reason" | "qcReport">[], palette: Palette) {
+  const [last = [], before = []] = versions
+    .toReversed()
+    .map(({ qcReport }) => qcReport?.problems ?? []);
+  const isLogo = ({ type }: BrandProblem) => type === "logo";
+  const hopeless = last.every(
+    (problem) => needsOtherColors(problem, palette) || (isLogo(problem) && before.some(isLogo)),
   );
-  if (last?.some((problem) => before?.includes(problem))) return 0;
+  if (last.length > 0 && hopeless) return 0;
   return MAX_AUTO_FIXES - versions.filter(({ reason }) => reason === "auto_fix").length;
 }
 
@@ -178,7 +189,10 @@ function knownAmounts(current: Campaign, item: Item) {
   const price = item.product?.priceIdr ?? null;
   if (price === null) return null;
   // An item the seller edited can name a price that is not in the list, such as "2 cup Rp40.000".
-  const own = item.changedByUser ? Object.values(item.copy) : [];
+  // The agent may repeat it in another item, as `plan_campaign` allows.
+  const own = current.assets
+    .filter(({ changedByUser }) => changedByUser)
+    .flatMap(({ copy, caption }) => [...Object.values(copy), caption ?? ""]);
   return [
     ...amountsOf(price, current.plan?.discountPercent ?? null),
     ...[...sellerWrote(current), ...own].flatMap(amountsIn),
@@ -224,7 +238,7 @@ export function createDesigns({ storage, backgrounds, checkBrand }: DesignDeps) 
         product: item.product?.name ?? null,
         showsProductPhoto: usablePhoto(item) !== null,
         hasBackground: backgroundOf(item, made) !== undefined,
-        design: describeDesign(item),
+        design: describeDesign(item, palette),
         layouts: layoutsOf(item).map(({ key, description }) => ({ key, description })),
       })),
     };
@@ -409,12 +423,16 @@ export function createDesigns({ storage, backgrounds, checkBrand }: DesignDeps) 
         const { current, item } = await findItem(context, itemId);
         const version = item.versions.at(-1);
         if (!version) throw new Error("This item has no design yet. Call render_template first");
+        const { design: brand, logoFiles } = brandOf(current);
         // A turn that runs again after a crash.
         if (version.qcPassed !== null) {
-          return toResult(item, version.qcReport?.problems ?? [], fixesLeft(item.versions));
+          return toResult(
+            item,
+            version.qcReport?.problems ?? [],
+            fixesLeft(item.versions, brand.palette),
+          );
         }
 
-        const { design: brand, logoFiles } = brandOf(current);
         const { signal } = context;
         const result = await checkBrand({
           doc: version.designDoc,
@@ -431,7 +449,10 @@ export function createDesigns({ storage, backgrounds, checkBrand }: DesignDeps) 
         });
 
         const { report, passed, score } = result;
-        const left = fixesLeft([...item.versions.slice(0, -1), { ...version, qcReport: report }]);
+        const left = fixesLeft(
+          [...item.versions.slice(0, -1), { ...version, qcReport: report }],
+          brand.palette,
+        );
         await context.db.transaction(async (tx) => {
           await lockVersion(tx, context, item, version);
           await tx
@@ -474,14 +495,17 @@ const toResult = ({ id }: Item, problems: BrandProblem[], left: number) => ({
 });
 
 /** Where the design of an item stands, for a run that takes over from an earlier one. */
-function describeDesign(item: Item) {
+function describeDesign(item: Item, palette: Palette) {
   const version = item.versions.at(-1);
   if (!version) return null;
   const { layoutKey: layout, content } = version.designDoc;
   const check =
     version.qcPassed === null
       ? "not checked yet"
-      : { problems: version.qcReport?.problems ?? [], fixesLeft: fixesLeft(item.versions) };
+      : {
+          problems: version.qcReport?.problems ?? [],
+          fixesLeft: fixesLeft(item.versions, palette),
+        };
   return { layout, copy: content.copy, check };
 }
 

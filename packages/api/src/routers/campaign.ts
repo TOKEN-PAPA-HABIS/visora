@@ -391,6 +391,7 @@ export const campaignRouter = {
         state: stateOf(row).state,
         error: row.agentRuns[0]!.error,
         itemCount: row.assets.length,
+        failedChecks: row.assets.filter(({ status }) => status === "qc_failed").length,
         period: toPeriod(row),
         updatedAt: row.updatedAt,
       })),

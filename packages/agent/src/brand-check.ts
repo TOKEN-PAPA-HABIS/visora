@@ -6,7 +6,7 @@ import { type Measurement, measureDesign } from "@visora/design-doc/measure";
 import type { ImageSource } from "@visora/design-doc/draw";
 import { textSlotSchema } from "@visora/design-doc/schema";
 import { shrinkForModel } from "@visora/imaging/shrink";
-import { type LanguageModel, Output, generateText } from "ai";
+import { type LanguageModel, NoObjectGeneratedError, Output, generateText } from "ai";
 import { z } from "zod";
 
 import { amountsIn } from "./plan-facts";
@@ -70,30 +70,33 @@ export function createBrandCheck({ model, log = console }: BrandCheckDeps) {
     { doc, names, signal }: BrandCheckInput,
     backdrop: Uint8Array,
   ): Promise<Findings> {
-    const { output, usage } = await generateText({
-      model,
-      instructions,
-      messages: [
-        {
-          role: "user",
-          content: [
-            {
-              type: "text",
-              text: JSON.stringify({ texts: doc.content.copy, correctNames: names }, null, 2),
-            },
-            {
-              type: "file",
-              data: await shrinkForModel(backdrop),
-              mediaType: "image/jpeg",
-            },
-          ],
-        },
-      ],
-      output: Output.object({ schema: findingsSchema }),
-      maxOutputTokens: 4000,
-      maxRetries: 3,
-      abortSignal: signal,
-    });
+    const picture = await shrinkForModel(backdrop);
+    const { output, usage } = await askTwice(() =>
+      generateText({
+        model,
+        instructions,
+        messages: [
+          {
+            role: "user",
+            content: [
+              {
+                type: "text",
+                text: JSON.stringify({ texts: doc.content.copy, correctNames: names }, null, 2),
+              },
+              {
+                type: "file",
+                data: picture,
+                mediaType: "image/jpeg",
+              },
+            ],
+          },
+        ],
+        output: Output.object({ schema: findingsSchema }),
+        maxOutputTokens: 4000,
+        maxRetries: 3,
+        abortSignal: signal,
+      }),
+    );
     log.info(
       `[check] ${doc.layoutKey}: words ${JSON.stringify(output.words)}, writing ${JSON.stringify(output.writing)}, tokens in ${usage.inputTokens}, out ${usage.outputTokens}`,
     );
@@ -109,6 +112,19 @@ export function createBrandCheck({ model, log = console }: BrandCheckDeps) {
   };
 }
 export type BrandCheck = ReturnType<typeof createBrandCheck>;
+
+/** Now and then a model answers in another shape than asked. That is no reason to end the run. */
+async function askTwice<Answer extends { output: unknown }>(ask: () => Promise<Answer>) {
+  try {
+    const answer = await ask();
+    // Reading the output throws when it has the wrong shape.
+    void answer.output;
+    return answer;
+  } catch (error) {
+    if (!NoObjectGeneratedError.isInstance(error)) throw error;
+    return ask();
+  }
+}
 
 const round = (value: number) => Math.round(value * 10) / 10;
 
@@ -163,6 +179,7 @@ function toReport(
 /** Only what is really in the text, and only when the correction changes more than capitals. */
 function typosIn(text: string, slot: string, { words }: Findings, names: string[]) {
   const simple = (value: string) => value.toLowerCase().trim();
+  const partsOf = (value: string) => simple(value).split(/\s+/);
   return words.filter(
     ({ slot: where, wrong, correct, kind }) =>
       kind === "typo" &&
@@ -170,7 +187,7 @@ function typosIn(text: string, slot: string, { words }: Findings, names: string[
       wrong.trim() !== "" &&
       text.includes(wrong) &&
       simple(wrong) !== simple(correct) &&
-      !names.some((name) => simple(name).split(/\s+/).includes(simple(wrong))),
+      !names.some((name) => partsOf(wrong).every((part) => partsOf(name).includes(part))),
   );
 }
 

@@ -21,7 +21,7 @@ export type Line = {
     | "designs"
     | "checks"
     | "fixes"
-    | "unsolved";
+    | "checkFailed";
   /** What the step found: a version or a number of things. */
   value?: number;
 };
@@ -81,7 +81,7 @@ function toLines(steps: PlanStep[], first: boolean) {
 }
 
 /** The finished designs that did not pass the **Brand check**. */
-export const countUnsolved = (plan: Campaign["plan"]) =>
+export const countFailedChecks = (plan: Campaign["plan"]) =>
   plan?.items.filter(({ design }) => design?.check?.passed === false).length ?? 0;
 
 /** The work after the approval. `status` belongs to the part the agent is at. */
@@ -101,17 +101,25 @@ function toDesignLines({ steps, plan, planApprovedAt }: Campaign, status: LineSt
     { key: "designs", status, text: "designs" },
   ];
   // The designs of an older campaign were never checked.
-  if (status !== "done" || checks.length > 0) parts.push({ key: "checks", status, text: "checks" });
+  const checked = plan?.items.some(({ design }) => design?.check);
+  if (status !== "done" || checked) parts.push({ key: "checks", status, text: "checks" });
   // From here on, new backgrounds, designs and checks belong to the correction.
   if (correcting) parts.push({ key: "fixes", status, text: "fixes" });
 
-  const at = correcting ? 3 : checks.length > 0 ? 2 : composing ? 1 : 0;
+  const current = correcting
+    ? "fixes"
+    : checks.length > 0
+      ? "checks"
+      : composing
+        ? "designs"
+        : "backgrounds";
+  const at = parts.findIndex(({ key }) => key === current);
   const lines: Line[] = parts.map((line, index) =>
     index === at || status === "done" ? line : { ...line, status: index < at ? "done" : "waiting" },
   );
-  const unsolved = countUnsolved(plan);
-  if (status === "done" && unsolved > 0) {
-    lines.push({ key: "unsolved", status: "failed", text: "unsolved", value: unsolved });
+  const failedChecks = countFailedChecks(plan);
+  if (status === "done" && failedChecks > 0) {
+    lines.push({ key: "checkFailed", status: "failed", text: "checkFailed", value: failedChecks });
   }
   return [{ key: "approval", status: "done", text: "approved" }, ...lines];
 }

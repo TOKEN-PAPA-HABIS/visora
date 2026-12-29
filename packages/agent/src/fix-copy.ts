@@ -1,7 +1,7 @@
 import type { BrandReport } from "@visora/db/values/campaign";
 import { type AssetCopy, type DesignDoc, assetCopySchema, textSlots } from "@visora/design-doc";
 
-import { amountsIn, formatRupiah, percentagesIn } from "./plan-facts";
+import { amountsIn, formatRupiah, percentagesIn, withoutAmounts } from "./plan-facts";
 
 type Failed = { designDoc: DesignDoc; qcReport: BrandReport | null };
 
@@ -10,9 +10,21 @@ const wordsOf = (text: string) =>
     .toLowerCase()
     .split(/[^\p{L}\p{N}%]+/u)
     .filter(Boolean);
-/** "25.000", "Rp25rb" or "25 ribu": the parts of an amount, which a correction may replace. */
-const isAmountPart = (word: string) =>
-  /\d/.test(word) || /^(?:rp|idr|ribu|rb|k|juta|jt)$/.test(word);
+
+/** Replaces whole words, so that correcting "kopi" leaves "kopinya" alone. */
+function replaceWords(text: string, wrong: string, correct: string) {
+  const whole = new RegExp(`(?<!\\p{L})${RegExp.escape(wrong)}(?!\\p{L})`, "gu");
+  return whole.test(text)
+    ? text.replace(whole, () => correct)
+    : text.replaceAll(wrong, () => correct);
+}
+
+/** A shorter text still says the same: most of its words are the seller's. */
+function isShortened(old: string, next: string) {
+  const words = wordsOf(next);
+  const kept = words.filter((word) => wordsOf(old).includes(word));
+  return next.length < old.length && kept.length > words.length / 2;
+}
 
 /**
  * The texts of a corrected design. The seller approved them, so an **Auto-fix** may touch only what
@@ -38,28 +50,23 @@ export function fixCopy(
       throw new Error(`The seller approved the ${slot} and nothing is wrong with it. Leave it out`);
     }
 
-    if (!types.has("too_long")) {
-      const wrong = found.flatMap((problem) =>
-        problem.type === "spelling" ? wordsOf(problem.wrong) : [],
-      );
-      const right = found.flatMap((problem) =>
-        problem.type === "spelling" ? wordsOf(problem.correct) : [],
-      );
-      const kept = wordsOf(old).filter(
-        (word) => !wrong.includes(word) && !(types.has("price") && isAmountPart(word)),
-      );
-      const lost = kept.filter((word) => !wordsOf(next).includes(word));
-      if (lost.length > 0) {
-        throw new Error(
-          `${slot}: correct only what is wrong. These words have to stay: ${lost.join(", ")}`,
-        );
+    // The text without its typos: the only spelling that is accepted.
+    const corrected = found.reduce(
+      (text, problem) =>
+        problem.type === "spelling" ? replaceWords(text, problem.wrong, problem.correct) : text,
+      old,
+    );
+    const compared = types.has("price") ? withoutAmounts : (text: string) => text;
+    if (types.has("too_long")) {
+      if (!isShortened(compared(corrected), compared(next))) {
+        throw new Error(`${slot}: make it shorter with the seller's own words: "${corrected}"`);
       }
-      const added = wordsOf(next).filter(
-        (word) => !wordsOf(old).includes(word) && !isAmountPart(word),
-      );
-      if (added.length > right.length) {
-        throw new Error(`${slot}: correct only what is wrong, and add nothing`);
-      }
+    } else if (
+      !Bun.deepEquals(wordsOf(compared(next)), wordsOf(compared(corrected))) ||
+      amountsIn(next).length !== amountsIn(old).length
+    ) {
+      const also = types.has("price") ? ", with the right amount in it" : "";
+      throw new Error(`${slot}: correct only what is wrong. Write "${corrected}"${also}`);
     }
 
     const known = [...(amounts ?? []), ...(types.has("price") ? [] : texts.flatMap(amountsIn))];
