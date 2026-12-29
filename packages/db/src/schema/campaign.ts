@@ -15,7 +15,7 @@ import {
   uuid,
 } from "drizzle-orm/pg-core";
 
-import { type PlanSummary, contentLanguages } from "../values/campaign";
+import { type BrandReport, type PlanSummary, contentLanguages } from "../values/campaign";
 import { brand, brandKit, media, product } from "./brand";
 import { createdAt, id, timestamptz, updatedAt } from "./columns";
 
@@ -111,7 +111,7 @@ export const assetVersion = pgTable(
       .references(() => media.id, { onDelete: "set null" }),
     // Null until the brand check has run on this version.
     qcScore: integer("qc_score"),
-    qcReport: jsonb("qc_report"),
+    qcReport: jsonb("qc_report").$type<BrandReport>(),
     qcPassed: boolean("qc_passed"),
     createdAt: createdAt(),
     updatedAt: updatedAt(),

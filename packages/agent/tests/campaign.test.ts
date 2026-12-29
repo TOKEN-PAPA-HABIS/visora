@@ -5,6 +5,7 @@ import { brand, brandKit, media, product } from "@visora/db/schema/brand";
 import { asset, campaign } from "@visora/db/schema/campaign";
 import { backgroundCache } from "@visora/db/schema/output";
 import { createTestDatabase } from "@visora/db/testing";
+import { sampleBrand } from "@visora/design-doc/samples";
 import { createMemoryStorage } from "@visora/storage/memory";
 import { APICallError } from "ai";
 import { MockLanguageModelV4 } from "ai/test";
@@ -14,7 +15,7 @@ import sharp from "sharp";
 
 import { createBackgrounds } from "../src/background";
 import { type ImageProvider, createImageProvider } from "../src/image-provider";
-import { type RunDefinition, createAgent, createCampaignRun } from "../src/index";
+import { type RunDefinition, createAgent, createBrandCheck, createCampaignRun } from "../src/index";
 
 let database: Awaited<ReturnType<typeof createTestDatabase>>;
 let db: Database;
@@ -23,8 +24,13 @@ const storage = createMemoryStorage();
 const stub = createImageProvider({ IMAGE_PROVIDER: "stub", IMAGE_MODEL: "" });
 /** A test can put another one in its place. */
 let provider: ImageProvider;
+/** What the model that checks designs finds in the texts of one, or the error of its provider. */
+let findings: (seen: string) => { words?: object[]; writing?: object } | Error;
+let checks: string[];
 beforeEach(async () => {
   provider = stub;
+  findings = () => ({});
+  checks = [];
   await db.delete(backgroundCache);
 });
 beforeAll(async () => {
@@ -36,6 +42,23 @@ beforeAll(async () => {
       db,
       storage,
       provider: { name: "test", model: "test", generate: (request) => provider.generate(request) },
+    }),
+    checkBrand: createBrandCheck({
+      model: new MockLanguageModelV4({
+        doGenerate: async ({ prompt }) => {
+          const seen = JSON.stringify(prompt.at(-1));
+          checks.push(seen);
+          const found = findings(seen);
+          if (found instanceof Error) throw found;
+          const nothing = { words: [], writing: { seen: "", kind: "none" } };
+          return {
+            ...uses(),
+            content: [{ type: "text", text: JSON.stringify({ ...nothing, ...found }) }],
+            finishReason: { unified: "stop", raw: undefined },
+          };
+        },
+      }),
+      log: { info() {} },
     }),
   });
 });
@@ -118,7 +141,11 @@ async function addImage(brandId: string, kind: "logo" | "product_photo", backgro
 }
 
 /** A seller with an approved kit, a campaign and its queued run. */
-async function newCampaign(goal: string, prices: Record<string, number | null> = {}) {
+async function newCampaign(
+  goal: string,
+  prices: Record<string, number | null> = {},
+  palette: Partial<Record<keyof typeof sampleBrand.palette, string>> = {},
+) {
   const userId = crypto.randomUUID();
   await db.insert(user).values({ id: userId, name: "Seller", email: `${userId}@example.com` });
   const [seller] = await db
@@ -132,7 +159,11 @@ async function newCampaign(goal: string, prices: Record<string, number | null> =
     })
     .returning();
   const brandId = seller!.id;
-  const color = { hex: "#2B1B12", name: "Espresso", share: null };
+  const color = (role: keyof typeof sampleBrand.palette) => ({
+    hex: palette[role] ?? sampleBrand.palette[role].hex,
+    name: role,
+    share: null,
+  });
   const logo = await addImage(brandId, "logo", "#E8833A");
   const [kit] = await db
     .insert(brandKit)
@@ -143,11 +174,11 @@ async function newCampaign(goal: string, prices: Record<string, number | null> =
       status: "approved",
       approvedAt: new Date(),
       palette: {
-        mainBackground: color,
-        secondaryBackground: color,
-        accent: color,
-        headingOnDark: color,
-        lightBackground: color,
+        mainBackground: color("mainBackground"),
+        secondaryBackground: color("secondaryBackground"),
+        accent: color("accent"),
+        headingOnDark: color("headingOnDark"),
+        lightBackground: color("lightBackground"),
       },
       fonts: { heading: "fraunces", body: "inter" },
       logoOnDarkMediaId: logo,
@@ -494,8 +525,9 @@ test("a run that was ended in the meantime changes no plan", async () => {
 async function approvedCampaign(
   items: (products: Record<string, string>) => object[],
   prices: Record<string, number | null> = {},
+  palette: Parameters<typeof newCampaign>[2] = {},
 ) {
-  const started = await newCampaign("Kenalkan kopi susu", prices);
+  const started = await newCampaign("Kenalkan kopi susu", prices, palette);
   await work(started.runId, proposes(plan({ items: items(started.products) })));
   await decide(started.runId, "approved");
   const { assets } = await saved(started.campaignId);
@@ -509,13 +541,18 @@ const render = (itemId: string, layout: string): [string, object] => [
   { itemId, layout },
 ];
 
+const check = (itemId: string): [string, object] => ["run_brand_qc", { itemId }];
+
 const designs = async (campaignId: string) =>
   (await db.query.campaign.findFirst({
     where: { id: campaignId },
     with: {
       assets: {
         orderBy: { position: "asc" },
-        with: { versions: true, currentVersion: { with: { render: true } } },
+        with: {
+          versions: { orderBy: { version: "asc" } },
+          currentVersion: { with: { render: true } },
+        },
       },
     },
   }))!.assets;
@@ -526,11 +563,12 @@ test("an approved plan becomes one design per item, with the product and the bra
     { "Kopi Susu": 25_000 },
   );
   const [feed, story] = ids as [string, string];
-  // Two turns: the run ends by itself after the last design.
+  // Three turns: the run ends by itself after the last check.
   const { run, steps, heard } = await work(
     runId,
     uses(background(feed), background(story)),
     uses(render(feed, "feed-photo"), render(story, "story-text")),
+    uses(check(feed), check(story)),
   );
 
   const briefing = heard(0);
@@ -539,11 +577,13 @@ test("an approved plan becomes one design per item, with the product and the bra
   expect(briefing).not.toContain("feed-text");
   expect(briefing).toContain("story-text");
   expect(briefing.match(/"mediaType":"image\/jpeg"/g)).toHaveLength(1);
-  expect(steps.slice(-4)).toEqual([
+  expect(steps.slice(-6)).toEqual([
     "generate_background ok",
     "generate_background ok",
     "render_template ok",
     "render_template ok",
+    "run_brand_qc ok",
+    "run_brand_qc ok",
   ]);
   expect(run).toMatchObject({ status: "done", error: null });
 
@@ -552,7 +592,7 @@ test("an approved plan becomes one design per item, with the product and the bra
     {
       status: "ready",
       layoutKey: "feed-photo",
-      versions: [{ version: 1, reason: "initial" }],
+      versions: [{ version: 1, reason: "initial", qcPassed: true, qcReport: { problems: [] } }],
       currentVersion: { render: { brandId, kind: "asset_render", width: 1080, height: 1350 } },
     },
     { status: "ready", layoutKey: "story-text", currentVersion: { render: { height: 1920 } } },
@@ -600,6 +640,7 @@ test.each([
     uses(background(ids[0]!)),
     uses(render(ids[0]!, "feed-photo")),
     uses(render(ids[0]!, "feed-text")),
+    uses(check(ids[0]!)),
   );
   expect(heard(0)).not.toContain("image/jpeg");
   expect(heard(2)).toContain("Use one of: feed-text");
@@ -629,6 +670,7 @@ test("a background does not count any more when the photo has changed since", as
     uses(render(withPhoto, "feed-text")),
     uses(background(withPhoto), background(without)),
     uses(render(withPhoto, "feed-text"), render(without, "feed-text")),
+    uses(check(withPhoto), check(without)),
   );
   expect(heard(0)).not.toContain('\\"hasBackground\\": true');
   expect(heard(1)).toContain("its photo has changed since");
@@ -638,19 +680,23 @@ test("a background does not count any more when the photo has changed since", as
 test("the model cannot skip the background, make a design twice or change the plan", async () => {
   const { campaignId, runId, ids } = await approvedCampaign(() => [item(), item()]);
   const [first, second] = ids as [string, string];
-  const { run, heard } = await work(
+  const { run, steps, heard } = await work(
     runId,
     uses(render(first, "feed-text"), background(crypto.randomUUID()), ["plan_campaign", plan()]),
     uses(background(first)),
     uses(render(first, "feed-text"), render(first, "feed-text")),
-    uses(background(first), background(second)),
-    uses(render(second, "feed-text")),
+    uses(background(first), background(second), check(second)),
+    uses(check(first), render(second, "feed-text")),
+    uses(check(first), check(second)),
   );
   for (const problem of ["has no background", "no such item", "The seller approved the plan"]) {
     expect(heard(1)).toContain(problem);
   }
-  expect(heard(3)).toContain("has its design already");
-  expect(heard(4)).toContain("has its design already");
+  expect(heard(3)).toMatch(/not checked yet|has changed in the meantime/);
+  expect(heard(4)).toContain("not checked yet");
+  expect(heard(4)).toContain("has no design yet");
+  // The first design had passed already.
+  expect(steps.slice(-2).toSorted()).toEqual(["run_brand_qc error", "run_brand_qc ok"]);
   expect(run.status).toBe("done");
   expect((await designs(campaignId)).map(({ versions }) => versions.length)).toEqual([1, 1]);
 });
@@ -691,6 +737,7 @@ test("an image provider that stays down fails the run, and a new run makes what 
     await queueRun(brandId, campaignId),
     uses(background(missing)),
     uses(render(first, "feed-text"), render(second, "feed-text")),
+    uses(check(first), check(second)),
   );
   expect(heard(0).match(/\\"hasBackground\\": true/g)).toHaveLength(1);
   expect(heard(0).match(/\\"hasBackground\\": false/g)).toHaveLength(1);
@@ -714,6 +761,7 @@ test("a used up allowance pauses the run, and it goes on with the backgrounds it
     runId,
     uses(background(second)),
     uses(render(first, "feed-text"), render(second, "feed-text")),
+    uses(check(first), check(second)),
   );
   expect(heard(0)).toContain("make this call again");
   expect(run).toMatchObject({ status: "done", error: null });
@@ -729,4 +777,259 @@ test("the model can describe another scene when the provider refuses one", async
     { ...uses(), content: [], finishReason: { unified: "stop", raw: undefined } },
   );
   expect(run).toMatchObject({ status: "failed", error: "unexpected" });
+});
+
+const typo = (slot: string, wrong: string, correct: string, kind = "typo") => ({
+  slot,
+  wrong,
+  correct,
+  kind,
+});
+/** One approved item without a photo, with its first design on the way to the check. */
+async function oneDesign(
+  changes: object = {},
+  palette?: Parameters<typeof approvedCampaign>[2],
+  prices: Record<string, number | null> = {},
+) {
+  const started = await approvedCampaign(
+    (products) => [item({ ...changes, productId: Object.values(products)[0] ?? null })],
+    prices,
+    palette,
+  );
+  const id = started.ids[0]!;
+  const layout = Object.keys(prices).length > 0 ? "feed-photo" : "feed-text";
+  const first = [uses(background(id)), uses(render(id, layout)), uses(check(id))];
+  /** Corrects the design. */
+  const fix = (corrections: object, key = layout) =>
+    uses(["render_template", { itemId: id, layout: key, ...corrections }]);
+  return { ...started, id, first, fix };
+}
+const problemsOf = async (campaignId: string) =>
+  (await designs(campaignId))[0]!.versions.map(({ qcReport }) =>
+    qcReport?.problems.map(({ type }) => type),
+  );
+
+test("a misspelled word is corrected, and nothing else in the approved texts", async () => {
+  findings = (seen) => ({
+    words: seen.includes("sekrang") ? [typo("cta", "sekrang", "sekarang")] : [],
+  });
+  const { campaignId, runId, id, first, fix } = await oneDesign({
+    copy: { headline: "Kopi susu buat sore kamu", cta: "Pesan sekrang" },
+  });
+  const { run, heard } = await work(
+    runId,
+    ...first,
+    fix({}),
+    fix({ copy: { headline: "Kopi susu paling enak" } }),
+    fix({ copy: { cta: "Beli sekarang" } }),
+    fix({ copy: { cta: "Pesan sekarang juga hari ini" } }),
+    fix({ copy: { cta: "Pesan sekarang" } }),
+    uses(check(id)),
+  );
+
+  expect(heard(3)).toContain('"wrong":"sekrang"');
+  expect(heard(4)).toContain("This is the design that failed");
+  expect(heard(5)).toContain("nothing is wrong with it");
+  expect(heard(6)).toContain("These words have to stay: pesan");
+  expect(heard(7)).toContain("add nothing");
+  expect(run).toMatchObject({ status: "done", error: null });
+  const [made] = await designs(campaignId);
+  expect(made).toMatchObject({
+    status: "ready",
+    copy: { cta: "Pesan sekrang" },
+    versions: [
+      { version: 1, reason: "initial", qcPassed: false },
+      { version: 2, reason: "auto_fix", qcPassed: true },
+    ],
+    currentVersion: {
+      version: 2,
+      designDoc: {
+        content: { copy: { headline: "Kopi susu buat sore kamu", cta: "Pesan sekarang" } },
+      },
+    },
+  });
+  expect(made!.versions[0]!.qcScore!).toBeLessThan(80);
+  expect(made!.versions[1]!.qcScore!).toBeGreaterThanOrEqual(80);
+});
+
+test("words that are intended, or not in the text, are no mistakes", async () => {
+  findings = () => ({
+    words: [
+      typo("headline", "buat", "untuk", "informal"),
+      typo("headline", "Kopi", "kopi"),
+      typo("cta", "sekrang", "sekarang"),
+    ],
+    writing: { seen: "Lines in the wood", kind: "pattern" },
+  });
+  const { campaignId, runId, first } = await oneDesign();
+  const { run } = await work(runId, ...first);
+  expect(run.status).toBe("done");
+  expect(await problemsOf(campaignId)).toEqual([[]]);
+});
+
+test("a text that is hard to read gets another colour of the brand kit", async () => {
+  // Only the light background colour can be read on the main one.
+  const { campaignId, runId, id, first, fix } = await oneDesign({}, { headingOnDark: "#6B4226" });
+  const { heard } = await work(
+    runId,
+    ...first,
+    fix({ colors: { headline: "lightBackground" } }),
+    uses(check(id)),
+  );
+  expect(heard(3)).toContain('"better":"lightBackground"');
+  expect(await problemsOf(campaignId)).toEqual([["contrast"], []]);
+});
+
+test("a text that does not fit is shortened, without a new price or discount", async () => {
+  const long = "Diskon 20% untuk semua pelanggan setia yang sudah menemani dari awal buka ".repeat(
+    2,
+  );
+  const { campaignId, runId, id, first, fix } = await oneDesign({}, {}, { "Kopi Susu": 25_000 });
+  // The seller wrote it: a plan of the agent cannot hold a text like this.
+  await db
+    .update(asset)
+    .set({ copy: { headline: long.trim().slice(0, 200) }, changedByUser: true })
+    .where(eq(asset.id, id));
+  const { heard } = await work(
+    runId,
+    ...first,
+    fix({ copy: { headline: "Diskon 50% untuk pelanggan setia" } }),
+    fix({ copy: { headline: "Pelanggan setia cukup bayar Rp10.000" } }),
+    fix({ copy: { headline: "Diskon 20% untuk pelanggan setia" } }),
+    uses(check(id)),
+  );
+  expect(heard(4)).toContain("never said 50%");
+  expect(heard(5)).toContain("Rp10.000 is not a known amount. Amounts allowed: Rp25.000");
+  expect(await problemsOf(campaignId)).toEqual([["too_long"], []]);
+});
+
+test("a price that has changed since the plan is corrected", async () => {
+  const { campaignId, runId, id, products, first, fix } = await oneDesign(
+    { copy: { headline: "Kopi Susu cuma Rp25.000" } },
+    {},
+    { "Kopi Susu": 25_000 },
+  );
+  await db.update(product).set({ priceIdr: 27_000 }).where(eq(product.id, products["Kopi Susu"]!));
+  await work(
+    runId,
+    ...first,
+    fix({ copy: { headline: "Kopi Susu cuma Rp27.000" } }),
+    uses(check(id)),
+  );
+  expect(await problemsOf(campaignId)).toEqual([["price"], []]);
+});
+
+test("a price the seller typed is theirs, also when it is not in the list", async () => {
+  const { campaignId, runId, id, first } = await oneDesign({}, {}, { "Kopi Susu": 25_000 });
+  await db
+    .update(asset)
+    .set({ copy: { headline: "2 cup cuma Rp40.000" }, changedByUser: true })
+    .where(eq(asset.id, id));
+  await work(runId, ...first);
+  expect(await problemsOf(campaignId)).toEqual([[]]);
+});
+
+test("letters in the background need another picture", async () => {
+  findings = () => (checks.length === 1 ? { writing: { seen: "OPEN", kind: "letters" } } : {});
+  const { campaignId, runId, id, first, fix } = await oneDesign();
+  const { heard } = await work(
+    runId,
+    ...first,
+    fix({ colors: { headline: "lightBackground" } }),
+    uses(background(id)),
+    uses(["generate_background", { itemId: id, scene: "Plain soft light on a dark wall." }]),
+    fix({}),
+    uses(check(id)),
+  );
+  expect(checks[0]).toContain("image/jpeg");
+  expect(heard(4)).toContain("The background is the problem");
+  expect(heard(5)).toContain("gives the same picture again");
+  expect(await problemsOf(campaignId)).toEqual([["stray_text"], []]);
+  const [before, after] = (await designs(campaignId))[0]!.versions;
+  expect(after!.designDoc.content.background).not.toEqual(before!.designDoc.content.background);
+});
+
+test("a picture in the colours of another brand does not pass", async () => {
+  const blue = { mainBackground: "#1030D0", secondaryBackground: "#2040E0", accent: "#3050F0" };
+  provider = {
+    ...stub,
+    generate: (request) => {
+      const palette = { ...request.palette };
+      for (const [role, hex] of Object.entries(blue)) {
+        palette[role as keyof typeof blue] = { hex, name: role, share: null };
+      }
+      return stub.generate({ ...request, palette });
+    },
+  };
+  const { campaignId, runId, first } = await oneDesign();
+  // The script ends here, so the run fails; the check was saved before.
+  await work(runId, ...first);
+  expect(await problemsOf(campaignId)).toEqual([["off_palette"]]);
+});
+
+test("after two corrections a design that still fails is left to the seller", async () => {
+  findings = () => ({ words: [typo("cta", "sekrang", "sekarang")] });
+  const { campaignId, runId, id, first, fix } = await oneDesign({
+    copy: { headline: "Kopi susu buat sore kamu", cta: "Pesan sekrang" },
+  });
+  const { run, heard } = await work(
+    runId,
+    ...first,
+    fix({ colors: { headline: "lightBackground" } }),
+    uses(check(id)),
+    fix({ colors: { headline: "headingOnDark" } }),
+    uses(check(id)),
+  );
+  expect(heard(3)).toContain('"fixesLeft":2');
+  expect(heard(5)).toContain('"fixesLeft":1');
+  expect(run).toMatchObject({ status: "done", error: null });
+  const [made] = await designs(campaignId);
+  expect(made).toMatchObject({ status: "qc_failed", currentVersion: { version: 3 } });
+});
+
+test("a problem of the brand kit itself gets one correction, not two", async () => {
+  const { campaignId, runId, id, first, fix } = await oneDesign(
+    {},
+    { mainBackground: "#F7D046", secondaryBackground: "#F2A541", accent: "#FFE08A" },
+  );
+  const { run, heard } = await work(
+    runId,
+    ...first,
+    uses(["generate_background", { itemId: id, scene: "Plain soft light on a dark wall." }]),
+    fix({}),
+    uses(check(id)),
+  );
+  expect(heard(3)).toContain('"better":null');
+  expect(heard(3)).toContain('"fixesLeft":2');
+  expect(run).toMatchObject({ status: "done", error: null });
+  const [made] = await designs(campaignId);
+  expect(made).toMatchObject({ status: "qc_failed", currentVersion: { version: 2 } });
+});
+
+test.each([
+  ["has no credit", 429, { status: "paused", error: "provider_quota" }],
+  ["is down", 401, { status: "failed", error: "unexpected" }],
+])("no design passes while the model that checks it %s", async (_, statusCode, ended) => {
+  findings = () =>
+    new APICallError({
+      message: "no",
+      statusCode,
+      url: "",
+      requestBodyValues: {},
+      isRetryable: false,
+    });
+  const { brandId, campaignId, runId, id, first } = await oneDesign();
+  const { run } = await work(runId, ...first);
+  expect(run).toMatchObject(ended);
+  expect((await designs(campaignId))[0]).toMatchObject({
+    status: "generating",
+    versions: [{ qcPassed: null }],
+  });
+
+  // Another run checks the design there is, and makes no new one.
+  findings = () => ({});
+  const { run: next, heard } = await work(await queueRun(brandId, campaignId), uses(check(id)));
+  expect(heard(0)).toContain("not checked yet");
+  expect(next.status).toBe("done");
+  expect((await designs(campaignId))[0]).toMatchObject({ status: "ready", versions: [{}] });
 });

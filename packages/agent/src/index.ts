@@ -18,6 +18,7 @@ import { describeError, isQuotaError } from "./provider-error";
 import type { Transaction } from "./run-state";
 
 export { createBackgrounds } from "./background";
+export { createBrandCheck } from "./brand-check";
 export { createBrandKitRun } from "./brand-kit";
 export { createCampaignRun } from "./campaign";
 export { createCutouts } from "./cutout";

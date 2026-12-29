@@ -75,6 +75,9 @@ export const backgroundMadeSchema = z.object({
   photoId: z.uuid().nullable(),
 });
 
+/** What the panel needs from the output of `run_brand_qc`. */
+export const brandCheckedSchema = z.object({ passed: z.boolean() });
+
 /** Every tool an Agent step can record. */
 export const agentTools = [
   ...brandKitTools,
@@ -83,9 +86,10 @@ export const agentTools = [
   "plan_campaign",
   /** Ends the run when the **Goal** does not fit. */
   "decline_goal",
-  /** These two make a design for each item of an approved **Plan**. */
+  /** These make and check a design for each item of an approved **Plan**. */
   "generate_background",
   "render_template",
+  "run_brand_qc",
 ] as const;
 export const agentToolSchema = z.enum(agentTools);
 
