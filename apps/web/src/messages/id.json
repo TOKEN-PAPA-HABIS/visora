@@ -455,8 +455,128 @@
     "plan": {
       "label": "Rencana kampanye",
       "home": "Beranda",
+      "metaLabel": "Ringkasan jadwal dan jumlah postingan",
+      "itemCount": "{count} postingan",
+      "discount": "Diskon {percent}%",
+      "assumptionsTitle": "Asumsi agen",
+      "noPublishTime": "Belum dijadwalkan",
+      "addPublishTime": "+ Tambah jadwal",
+      "maxItemsReached": "Maksimal {max} postingan per rencana.",
+      "itemQuota": "{count} dari {max} postingan",
       "emptyTitle": "Belum ada rencana",
-      "emptyText": "Agen belum selesai menyusun rencana ini."
+      "emptyPaused": "Klik Lanjutkan beberapa saat lagi untuk meneruskan penyusunan rencana.",
+      "emptyFailed": "Coba lagi dalam beberapa menit.",
+      "emptyDeclined": "Tulis kebutuhan konten promosi yang baru di panel agen sebelah kiri.",
+      "eyebrow": {
+        "failed": "Rencana kampanye · gagal",
+        "paused": "Rencana kampanye · dijeda",
+        "declined": "Rencana kampanye · perlu permintaan lain"
+      },
+      "summary": {
+        "keyMessage": "Pesan utama",
+        "cta": "Ajakan (CTA)",
+        "tone": "Nada"
+      },
+      "table": {
+        "item": "Postingan",
+        "format": "Format",
+        "schedule": "Jadwal",
+        "mainText": "Teks utama",
+        "actions": "Aksi"
+      },
+      "banners": {
+        "replanningTitle": "Menyusun ulang rencana…",
+        "replanningText": "Agen sedang memperbarui rencana sesuai catatan Anda. Pengeditan terkunci sementara.",
+        "pausedTitle": "Penyusunan rencana dijeda",
+        "savedNote": "Tulisan Anda tetap tersimpan.",
+        "failedTitle": "Rencana gagal disusun",
+        "failedNote": "Tulisan Anda tetap tersimpan dan kuota tidak terpakai.",
+        "declinedTitle": "Permintaan perlu diubah",
+        "declinedText": "Visora membuat konten promosi untuk brand Anda. Tulis kebutuhan baru di panel kiri, misalnya “Diskon 20% semua menu, 3 hari mulai Jumat”."
+      },
+      "noItems": {
+        "title": "Belum ada postingan di rencana ini",
+        "description": "Tambah postingan sendiri, atau tulis di chat apa yang mau dibuat."
+      },
+      "actions": {
+        "addItem": "Tambah postingan",
+        "editItem": "Ubah {title}",
+        "removeItem": "Hapus {title}"
+      },
+      "gate": {
+        "title": "Perlu persetujuan",
+        "description": "Desain dibuat setelah Anda menyetujui rencana ini.",
+        "emptyHint": "Tambahkan minimal 1 postingan sebelum menyetujui rencana.",
+        "noChangesLeft": "Jatah {limit} permintaan ubah sudah terpakai. Anda tetap bisa mengubah postingan langsung di tabel.",
+        "requestChange": "Minta ubah",
+        "approve": "Setujui rencana"
+      },
+      "toast": {
+        "itemRemoved": "Postingan dihapus dari rencana.",
+        "approved": "Rencana disetujui. {count} desain sedang dibuat."
+      },
+      "changeDialog": {
+        "title": "Minta ubah rencana",
+        "description": "Tulis apa yang ingin diubah dari rencana ini. Sisa {left} dari {limit} permintaan ubah.",
+        "label": "Catatan perubahan",
+        "placeholder": "Contoh: Story-nya pindah ke Jumat malam jam 19.00, dan judulnya lebih singkat.",
+        "hint": "Perubahan yang sudah Anda buat di tabel tetap dipertahankan agen.",
+        "tooShort": "Tulis catatan minimal {min} karakter.",
+        "cancel": "Batal",
+        "submit": "Kirim permintaan ubah",
+        "close": "Tutup",
+        "errors": {
+          "limit": "Jatah {limit} permintaan ubah untuk kampanye ini sudah habis.",
+          "stale": "Kampanye ini baru saja berubah. Periksa lagi, lalu coba ulang jika masih perlu.",
+          "unknown": "Permintaan ubah belum terkirim. Periksa koneksi internet, lalu coba lagi."
+        }
+      },
+      "itemDialog": {
+        "addTitle": "Tambah postingan",
+        "addDescription": "Isi detail postingan baru. Perubahan langsung tersimpan ke rencana.",
+        "editTitle": "Ubah postingan",
+        "editDescription": "Perbarui teks, caption, produk, format, atau jadwal. Perubahan langsung tersimpan.",
+        "close": "Tutup",
+        "cancel": "Batal",
+        "add": "Tambah postingan",
+        "save": "Simpan perubahan",
+        "fields": {
+          "title": "Judul postingan",
+          "titlePlaceholder": "Contoh: Pengumuman promo",
+          "format": "Format",
+          "product": "Produk (opsional)",
+          "noProduct": "Tanpa produk",
+          "photoRejected": "Foto produk ini tidak lolos cek, jadi desainnya dibuat tanpa foto. Anda bisa menggantinya di halaman Produk.",
+          "publishAt": "Waktu tayang (opsional)",
+          "publishAtHint": "Dalam WIB. Kosongkan jika postingan ini belum terikat jadwal tayang.",
+          "clearPublishAt": "Hapus waktu tayang",
+          "headline": "Teks utama (headline)",
+          "headlinePlaceholder": "Contoh: Diskon 20% semua kopi susu!",
+          "subline": "Teks pendukung (opsional)",
+          "sublinePlaceholder": "Contoh: Cuma 3 hari, 12–14 Des",
+          "cta": "Tombol ajakan / CTA (opsional)",
+          "ctaPlaceholder": "Contoh: Pesan sekarang",
+          "caption": "Caption (opsional)",
+          "captionPlaceholder": "Tulis caption yang akan menyertai postingan ini…",
+          "captionHint": "Teks yang dipasang di samping gambar saat dipublikasikan."
+        },
+        "toast": {
+          "added": "Postingan ditambahkan ke rencana.",
+          "saved": "Perubahan postingan disimpan."
+        },
+        "errors": {
+          "titleRequired": "Judul postingan belum diisi.",
+          "headlineRequired": "Teks utama belum diisi.",
+          "tooLong": "Maksimal {max} karakter.",
+          "publishAtInvalid": "Format tanggal dan waktu tidak valid.",
+          "PUBLISH_TIME_PAST": "Waktu tayang tidak boleh di masa lalu.",
+          "PLAN_FULL": "Maksimal {max} postingan per rencana.",
+          "PLAN_NOT_IN_REVIEW": "Rencana ini tidak lagi menunggu persetujuan.",
+          "PRODUCT_NOT_FOUND": "Produk yang dipilih tidak ditemukan. Pilih produk lain.",
+          "PLAN_ITEM_NOT_FOUND": "Postingan ini sudah tidak ada di rencana.",
+          "unknown": "Perubahan belum tersimpan. Periksa koneksi internet, lalu coba lagi."
+        }
+      }
     },
     "designs": {
       "label": "Desain kampanye",

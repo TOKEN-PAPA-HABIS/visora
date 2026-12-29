@@ -455,8 +455,128 @@
     "plan": {
       "label": "Campaign plan",
       "home": "Home",
+      "metaLabel": "Schedule and item summary",
+      "itemCount": "{count, plural, one {# post} other {# posts}}",
+      "discount": "{percent}% off",
+      "assumptionsTitle": "Agent's assumptions",
+      "noPublishTime": "No publish time",
+      "addPublishTime": "+ Add publish time",
+      "maxItemsReached": "Maximum {max} posts per plan.",
+      "itemQuota": "{count} of {max} posts",
       "emptyTitle": "No plan yet",
-      "emptyText": "The agent has not finished this plan."
+      "emptyPaused": "Click Continue in a little while to resume making the plan.",
+      "emptyFailed": "Try again in a few minutes.",
+      "emptyDeclined": "Write a new promotional content request in the agent panel on the left.",
+      "eyebrow": {
+        "failed": "Campaign plan · failed",
+        "paused": "Campaign plan · paused",
+        "declined": "Campaign plan · needs another request"
+      },
+      "summary": {
+        "keyMessage": "Key message",
+        "cta": "Call to action",
+        "tone": "Tone"
+      },
+      "table": {
+        "item": "Post",
+        "format": "Format",
+        "schedule": "Publish time",
+        "mainText": "Main text",
+        "actions": "Actions"
+      },
+      "banners": {
+        "replanningTitle": "Updating the plan…",
+        "replanningText": "The agent is revising the plan based on your note. Editing is paused until it finishes.",
+        "pausedTitle": "Planning is paused",
+        "savedNote": "Your request is saved.",
+        "failedTitle": "Could not make the plan",
+        "failedNote": "Your request is saved and your monthly quota was not used.",
+        "declinedTitle": "Needs another request",
+        "declinedText": "Visora makes promotional content for your brand. Write a new request on the left, for example “20% off the whole menu, 3 days from Friday”."
+      },
+      "noItems": {
+        "title": "No posts in this plan yet",
+        "description": "Add a post yourself, or tell the agent what to make."
+      },
+      "actions": {
+        "addItem": "Add post",
+        "editItem": "Edit {title}",
+        "removeItem": "Remove {title}"
+      },
+      "gate": {
+        "title": "Waiting for approval",
+        "description": "Designs are made after you approve this plan.",
+        "emptyHint": "Add at least 1 post before approving the plan.",
+        "noChangesLeft": "You have used all {limit} change requests. You can still edit posts directly in the table.",
+        "requestChange": "Request changes",
+        "approve": "Approve plan"
+      },
+      "toast": {
+        "itemRemoved": "Post removed from the plan.",
+        "approved": "Plan approved. {count, plural, one {# design is} other {# designs are}} being made."
+      },
+      "changeDialog": {
+        "title": "Request changes to the plan",
+        "description": "Tell the agent what to change. {left} of {limit} change requests left.",
+        "label": "Change note",
+        "placeholder": "Example: Move the Story to Friday at 19:00, and make the headlines shorter.",
+        "hint": "Any edits you already made in the table will be kept.",
+        "tooShort": "Write at least {min} characters.",
+        "cancel": "Cancel",
+        "submit": "Send change request",
+        "close": "Close",
+        "errors": {
+          "limit": "You have used all {limit} change requests for this campaign.",
+          "stale": "This campaign has just changed. Check it again before trying once more.",
+          "unknown": "Could not send your change request. Check your internet connection and try again."
+        }
+      },
+      "itemDialog": {
+        "addTitle": "Add post",
+        "addDescription": "Fill in the new post details. Changes are saved immediately.",
+        "editTitle": "Edit post",
+        "editDescription": "Update the text, caption, product, format or publish time. Changes are saved immediately.",
+        "close": "Close",
+        "cancel": "Cancel",
+        "add": "Add post",
+        "save": "Save changes",
+        "fields": {
+          "title": "Post title",
+          "titlePlaceholder": "Example: Promo announcement",
+          "format": "Format",
+          "product": "Product (optional)",
+          "noProduct": "No product",
+          "photoRejected": "This product's photo did not pass the check, so the design is made without a photo. You can replace it on the Products page.",
+          "publishAt": "Publish time (optional)",
+          "publishAtHint": "In Jakarta time (WIB). Leave empty if this post is not tied to a date.",
+          "clearPublishAt": "Clear publish time",
+          "headline": "Main text (headline)",
+          "headlinePlaceholder": "Example: 20% off all iced coffee!",
+          "subline": "Supporting text (optional)",
+          "sublinePlaceholder": "Example: 3 days only, 12–14 Dec",
+          "cta": "Call to action button (optional)",
+          "ctaPlaceholder": "Example: Order now",
+          "caption": "Caption (optional)",
+          "captionPlaceholder": "Write the caption posted alongside this image…",
+          "captionHint": "Text posted next to the image when published."
+        },
+        "toast": {
+          "added": "Post added to the plan.",
+          "saved": "Post changes saved."
+        },
+        "errors": {
+          "titleRequired": "Enter a post title.",
+          "headlineRequired": "Enter the main text.",
+          "tooLong": "Use at most {max} characters.",
+          "publishAtInvalid": "Invalid date and time.",
+          "PUBLISH_TIME_PAST": "Publish time cannot be in the past.",
+          "PLAN_FULL": "A plan can have at most {max} posts.",
+          "PLAN_NOT_IN_REVIEW": "This plan is no longer waiting for approval.",
+          "PRODUCT_NOT_FOUND": "The selected product was not found. Choose another product.",
+          "PLAN_ITEM_NOT_FOUND": "This post is no longer in the plan.",
+          "unknown": "Could not save your changes. Check your internet connection and try again."
+        }
+      }
     },
     "designs": {
       "label": "Campaign designs",
