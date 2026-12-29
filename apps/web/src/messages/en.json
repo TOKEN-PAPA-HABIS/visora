@@ -464,7 +464,6 @@
       "maxItemsReached": "Maximum {max} posts per plan.",
       "itemQuota": "{count} of {max} posts",
       "emptyTitle": "No plan yet",
-      "emptyText": "The agent has not finished this plan.",
       "emptyPaused": "Click Continue in a little while to resume making the plan.",
       "emptyFailed": "Try again in a few minutes.",
       "emptyDeclined": "Write a new promotional content request in the agent panel on the left.",
@@ -510,10 +509,7 @@
         "emptyHint": "Add at least 1 post before approving the plan.",
         "noChangesLeft": "You have used all {limit} change requests. You can still edit posts directly in the table.",
         "requestChange": "Request changes",
-        "approve": "Approve plan",
-        "approvedTitle": "Plan approved",
-        "approvedAt": "Approved {time}",
-        "approvedDescription": "{count, plural, one {# design is} other {# designs are}} being made."
+        "approve": "Approve plan"
       },
       "toast": {
         "itemRemoved": "Post removed from the plan.",
@@ -550,8 +546,9 @@
           "format": "Format",
           "product": "Product (optional)",
           "noProduct": "No product",
+          "photoRejected": "This product's photo did not pass the check, so the design is made without a photo. You can replace it on the Products page.",
           "publishAt": "Publish time (optional)",
-          "publishAtHint": "Leave empty if this post is not tied to a date.",
+          "publishAtHint": "In Jakarta time (WIB). Leave empty if this post is not tied to a date.",
           "clearPublishAt": "Clear publish time",
           "headline": "Main text (headline)",
           "headlinePlaceholder": "Example: 20% off all iced coffee!",

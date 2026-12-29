@@ -2,7 +2,7 @@
 
 import { ORPCError } from "@orpc/client";
 import { revalidateLogic, useForm } from "@tanstack/react-form";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation } from "@tanstack/react-query";
 import { changeNoteSchema } from "@visora/api/contracts/approval";
 import { MAX_PLAN_CHANGES } from "@visora/api/contracts/campaign";
 import { Alert, AlertTitle } from "@visora/ui/components/alert";
@@ -25,6 +25,8 @@ import { z } from "zod";
 
 import { orpc } from "@/utils/orpc";
 
+import { useReloadCampaign } from "./use-reload-campaign";
+
 const NOTE_ID = "plan-change-note";
 const NOTE_MESSAGE_ID = "plan-change-note-message";
 
@@ -40,21 +42,15 @@ export function PlanChangeDialog({
   onOpenChange: (open: boolean) => void;
 }) {
   const t = useTranslations("campaign.plan.changeDialog");
-  const queryClient = useQueryClient();
-
-  const reload = () =>
-    Promise.all([
-      queryClient.invalidateQueries({ queryKey: orpc.campaign.get.key() }),
-      queryClient.invalidateQueries({ queryKey: orpc.campaign.list.key() }),
-    ]);
+  const reload = useReloadCampaign();
 
   const submit = useMutation(
     orpc.approval.decide.mutationOptions({
       onSuccess: async () => {
-        await reload();
+        await reload.onSuccess();
         onOpenChange(false);
       },
-      onError: () => void reload(),
+      onError: reload.onError,
     }),
   );
 
@@ -99,7 +95,12 @@ export function PlanChangeDialog({
         onOpenChange(nextOpen);
       }}
     >
-      <DialogContent closeLabel={t("close")} className="sm:max-w-110">
+      <DialogContent
+        closeLabel={t("close")}
+        // Not `autoFocus`: the dialog could then not return the focus to the button that opened it.
+        initialFocus={() => document.getElementById(NOTE_ID)}
+        className="sm:max-w-110"
+      >
         <DialogHeader>
           <DialogTitle>{t("title")}</DialogTitle>
           <DialogDescription>
@@ -134,7 +135,6 @@ export function PlanChangeDialog({
                     name={NOTE_ID}
                     rows={3}
                     maxLength={500}
-                    autoFocus
                     placeholder={t("placeholder")}
                     value={field.state.value}
                     onBlur={field.handleBlur}

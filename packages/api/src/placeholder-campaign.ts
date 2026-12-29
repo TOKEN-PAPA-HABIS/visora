@@ -8,7 +8,7 @@ import {
 } from "./contracts/campaign";
 
 // Fake campaigns for a developer who chose a state, like placeholder.ts for onboarding. Nothing here
-// is saved. Delete it when the plan screen exists.
+// is saved. The screens exist, so it can go (docs/known-gaps.md).
 
 export const campaignStates = [
   "plan_making",

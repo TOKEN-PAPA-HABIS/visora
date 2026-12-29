@@ -1,7 +1,7 @@
 "use client";
 
 import { ORPCError } from "@orpc/client";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation } from "@tanstack/react-query";
 import {
   type Campaign,
   MAX_CAMPAIGNS_PER_MONTH,
@@ -25,7 +25,6 @@ import { Skeleton } from "@visora/ui/components/skeleton";
 import { Spinner } from "@visora/ui/components/spinner";
 import {
   CalendarIcon,
-  CheckCircle2Icon,
   CheckIcon,
   ChevronRightIcon,
   CircleAlertIcon,
@@ -51,25 +50,16 @@ import { orpc } from "@/utils/orpc";
 import { PlanChangeDialog } from "./plan-change-dialog";
 import { parseIsoDate } from "./plan-date";
 import { PlanItemDialog } from "./plan-item-dialog";
+import { useReloadCampaign } from "./use-reload-campaign";
 
-type ItemDialogState =
-  | { open: false }
-  | { open: true; item: PlanItem | null; focusSchedule: boolean };
-
-function useReloadCampaign() {
-  const queryClient = useQueryClient();
-  const reload = () =>
-    Promise.all([
-      queryClient.invalidateQueries({ queryKey: orpc.campaign.get.key() }),
-      queryClient.invalidateQueries({ queryKey: orpc.campaign.list.key() }),
-    ]);
-  return { onSuccess: reload, onError: () => void reload() };
-}
+/** What the item dialog shows. It keeps the item while it closes, so its text does not change then. */
+type ItemDialogState = { open: boolean; item: PlanItem | null; focusSchedule: boolean };
 
 /**
- * The **Plan** of a **Campaign** on the right side of `/campaigns/[id]`. Shows every state
- * (planning, paused, failed, goal declined, ready, no items left, approved), lets the seller edit,
- * add and remove items while in review, and approve or request changes.
+ * The **Plan** of a **Campaign** on the right side of `/campaigns/[id]`, until it is approved
+ * (`CampaignDesigns` follows). Shows every state (planning, paused, failed, goal declined, ready, no
+ * items left), lets the seller edit, add and remove items while in review, and approve or request
+ * changes.
  */
 export function CampaignPlan({ campaign }: { campaign: Campaign | undefined }) {
   const t = useTranslations("campaign.plan");
@@ -79,7 +69,11 @@ export function CampaignPlan({ campaign }: { campaign: Campaign | undefined }) {
   const format = useFormatter();
   const reloadOptions = useReloadCampaign();
 
-  const [itemDialog, setItemDialog] = useState<ItemDialogState>({ open: false });
+  const [itemDialog, setItemDialog] = useState<ItemDialogState>({
+    open: false,
+    item: null,
+    focusSchedule: false,
+  });
   const [changeDialogOpen, setChangeDialogOpen] = useState(false);
   const [removingId, setRemovingId] = useState<string | null>(null);
 
@@ -116,6 +110,8 @@ export function CampaignPlan({ campaign }: { campaign: Campaign | undefined }) {
   const isFailed = campaign?.state === "failed" && !goalDeclined;
   const isPaused = campaign?.state === "paused";
   const itemCount = plan?.items.length ?? 0;
+  // A campaign counts towards the quota from its first plan on.
+  const failedNote = t(plan ? "banners.savedNote" : "banners.failedNote");
 
   const eyebrow = isFailed
     ? t("eyebrow.failed")
@@ -232,8 +228,8 @@ export function CampaignPlan({ campaign }: { campaign: Campaign | undefined }) {
             <AlertTitle>{t("banners.failedTitle")}</AlertTitle>
             <AlertDescription>
               {campaign.run.error && campaign.run.error !== "goal_declined"
-                ? `${tAgent(`reasons.${campaign.run.error}`)} ${t("banners.failedNote")}`
-                : t("banners.failedNote")}
+                ? `${tAgent(`reasons.${campaign.run.error}`)} ${failedNote}`
+                : failedNote}
             </AlertDescription>
             <AlertAction>
               <Button
@@ -555,6 +551,7 @@ export function CampaignPlan({ campaign }: { campaign: Campaign | undefined }) {
               </Button>
               <Button
                 type="button"
+                variant="agent"
                 disabled={itemCount === 0}
                 loading={approve.isPending}
                 onClick={() =>
@@ -569,40 +566,14 @@ export function CampaignPlan({ campaign }: { campaign: Campaign | undefined }) {
         </div>
       )}
 
-      {campaign?.state === "plan_approved" && (
-        <div className="sticky bottom-0 border-t bg-background/95 p-4 backdrop-blur-xs sm:px-6">
-          <div className="flex items-center gap-2.5 rounded-lg border border-success-border bg-success px-4 py-3">
-            <CheckCircle2Icon aria-hidden className="size-4 shrink-0 text-success-foreground" />
-            <div className="flex flex-col gap-0.5">
-              <p className="font-semibold text-success-foreground">
-                {campaign.planApprovedAt
-                  ? t("gate.approvedAt", {
-                      time: format.dateTime(campaign.planApprovedAt, {
-                        hour: "2-digit",
-                        minute: "2-digit",
-                        hour12: false,
-                      }),
-                    })
-                  : t("gate.approvedTitle")}
-              </p>
-              <p className="text-muted-foreground">
-                {t("gate.approvedDescription", { count: itemCount })}
-              </p>
-            </div>
-          </div>
-        </div>
-      )}
-
       {/* Dialogs */}
       {campaign && (
         <PlanItemDialog
           open={itemDialog.open}
           campaignId={campaign.id}
-          item={itemDialog.open ? itemDialog.item : null}
-          focusSchedule={itemDialog.open ? itemDialog.focusSchedule : false}
-          onOpenChange={(open) => {
-            if (!open) setItemDialog({ open: false });
-          }}
+          item={itemDialog.item}
+          focusSchedule={itemDialog.focusSchedule}
+          onOpenChange={(open) => setItemDialog((current) => ({ ...current, open }))}
         />
       )}
 

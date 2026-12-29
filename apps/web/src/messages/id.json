@@ -464,7 +464,6 @@
       "maxItemsReached": "Maksimal {max} postingan per rencana.",
       "itemQuota": "{count} dari {max} postingan",
       "emptyTitle": "Belum ada rencana",
-      "emptyText": "Agen belum selesai menyusun rencana ini.",
       "emptyPaused": "Klik Lanjutkan beberapa saat lagi untuk meneruskan penyusunan rencana.",
       "emptyFailed": "Coba lagi dalam beberapa menit.",
       "emptyDeclined": "Tulis kebutuhan konten promosi yang baru di panel agen sebelah kiri.",
@@ -510,10 +509,7 @@
         "emptyHint": "Tambahkan minimal 1 postingan sebelum menyetujui rencana.",
         "noChangesLeft": "Jatah {limit} permintaan ubah sudah terpakai. Anda tetap bisa mengubah postingan langsung di tabel.",
         "requestChange": "Minta ubah",
-        "approve": "Setujui rencana",
-        "approvedTitle": "Rencana disetujui",
-        "approvedAt": "Disetujui {time}",
-        "approvedDescription": "{count} desain mulai dibuat."
+        "approve": "Setujui rencana"
       },
       "toast": {
         "itemRemoved": "Postingan dihapus dari rencana.",
@@ -550,8 +546,9 @@
           "format": "Format",
           "product": "Produk (opsional)",
           "noProduct": "Tanpa produk",
+          "photoRejected": "Foto produk ini tidak lolos cek, jadi desainnya dibuat tanpa foto. Anda bisa menggantinya di halaman Produk.",
           "publishAt": "Waktu tayang (opsional)",
-          "publishAtHint": "Kosongkan jika postingan ini belum terikat jadwal tayang.",
+          "publishAtHint": "Dalam WIB. Kosongkan jika postingan ini belum terikat jadwal tayang.",
           "clearPublishAt": "Hapus waktu tayang",
           "headline": "Teks utama (headline)",
           "headlinePlaceholder": "Contoh: Diskon 20% semua kopi susu!",

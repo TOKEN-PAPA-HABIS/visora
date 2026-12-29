@@ -1,7 +1,7 @@
 "use client";
 
 import { ORPCError } from "@orpc/client";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation } from "@tanstack/react-query";
 import { changeNoteSchema } from "@visora/api/contracts/approval";
 import {
   type Campaign,
@@ -18,23 +18,9 @@ import { orpc } from "@/utils/orpc";
 import { AgentComposer } from "./agent-composer";
 import { AgentMessage } from "./agent-message";
 import { useKeepFocus } from "./use-keep-focus";
+import { useReloadCampaign } from "./use-reload-campaign";
 
-/**
- * Loads the campaign again after a change, and also after an error: the campaign may no longer be
- * what this page shows, or the change was saved and only the answer got lost.
- */
-function useReload() {
-  const queryClient = useQueryClient();
-  const reload = () =>
-    Promise.all([
-      queryClient.invalidateQueries({ queryKey: orpc.campaign.get.key() }),
-      queryClient.invalidateQueries({ queryKey: orpc.campaign.list.key() }),
-    ]);
-  // Without a connection the reload would keep the user waiting for the error.
-  return { onSuccess: reload, onError: () => void reload() };
-}
-
-const useRetry = () => useMutation(orpc.campaign.retry.mutationOptions(useReload()));
+const useRetry = () => useMutation(orpc.campaign.retry.mutationOptions(useReloadCampaign()));
 
 function useProblemText() {
   const t = useTranslations();
@@ -86,7 +72,7 @@ function Continue({
 }) {
   const t = useTranslations("campaign.agent");
   const problemText = useProblemText();
-  const resume = useMutation(orpc.agentRun.resume.mutationOptions(useReload()));
+  const resume = useMutation(orpc.agentRun.resume.mutationOptions(useReloadCampaign()));
   const retry = useRetry();
   const { isPending, error } = state === "paused" ? resume : retry;
   const problem = problemText(error);
@@ -128,7 +114,7 @@ export function AgentInput({ campaign }: { campaign: Campaign }) {
 function ChangeRequest({ campaign }: { campaign: Campaign }) {
   const t = useTranslations("campaign.agent.change");
   const problemText = useProblemText();
-  const decide = useMutation(orpc.approval.decide.mutationOptions(useReload()));
+  const decide = useMutation(orpc.approval.decide.mutationOptions(useReloadCampaign()));
   const approvalId = campaign.state === "plan_review" ? campaign.approvalId : null;
   const left = campaign.changesLeft;
 

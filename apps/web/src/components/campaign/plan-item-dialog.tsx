@@ -2,7 +2,7 @@
 
 import { ORPCError } from "@orpc/client";
 import { revalidateLogic, useForm } from "@tanstack/react-form";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery } from "@tanstack/react-query";
 import {
   MAX_PLAN_ITEMS,
   type PlanItem,
@@ -44,9 +44,11 @@ import { toast } from "sonner";
 import { z } from "zod";
 
 import { FormField } from "@/components/form-field";
+import { focusFirstError } from "@/lib/focus-first-error";
 import { orpc } from "@/utils/orpc";
 
 import { fromDateTimeLocal, toDateTimeLocal } from "./plan-date";
+import { useReloadCampaign } from "./use-reload-campaign";
 
 const NO_PRODUCT = "__none__";
 const formatKeys = Object.keys(formats) as FormatKey[];
@@ -74,11 +76,6 @@ function toServerError(error: Error | null): ServerErrorCode | null {
   }
 }
 
-function focusFirstError(fieldMeta: Record<string, { errors: unknown[] } | undefined>) {
-  const name = Object.keys(fieldMeta).find((key) => fieldMeta[key]?.errors.length);
-  if (name) document.getElementById(name)?.focus();
-}
-
 export function PlanItemDialog({
   open,
   campaignId,
@@ -96,7 +93,6 @@ export function PlanItemDialog({
 }) {
   const t = useTranslations("campaign.plan.itemDialog");
   const tFormats = useTranslations("campaign.designs.formats");
-  const queryClient = useQueryClient();
 
   const { data: products = [] } = useQuery(
     orpc.product.list.queryOptions({
@@ -104,35 +100,32 @@ export function PlanItemDialog({
     }),
   );
 
-  const reload = () =>
-    Promise.all([
-      queryClient.invalidateQueries({ queryKey: orpc.campaign.get.key() }),
-      queryClient.invalidateQueries({ queryKey: orpc.campaign.list.key() }),
-    ]);
+  const reload = useReloadCampaign();
 
   const add = useMutation(
     orpc.campaign.addItem.mutationOptions({
       onSuccess: async () => {
-        await reload();
+        await reload.onSuccess();
         toast.success(t("toast.added"));
         onOpenChange(false);
       },
-      onError: () => void reload(),
+      onError: reload.onError,
     }),
   );
 
   const save = useMutation(
     orpc.campaign.saveItem.mutationOptions({
       onSuccess: async () => {
-        await reload();
+        await reload.onSuccess();
         toast.success(t("toast.saved"));
         onOpenChange(false);
       },
-      onError: () => void reload(),
+      onError: reload.onError,
     }),
   );
 
   const isEditing = item !== null;
+  const savedPublishAt = toDateTimeLocal(item?.publishAt ?? null);
   const mutation = isEditing ? save : add;
 
   const form = useForm({
@@ -144,7 +137,7 @@ export function PlanItemDialog({
       cta: item?.copy.cta ?? "",
       caption: item?.caption ?? "",
       productId: item?.product?.id ?? NO_PRODUCT,
-      publishAt: toDateTimeLocal(item?.publishAt ?? null),
+      publishAt: savedPublishAt,
     },
     validationLogic: revalidateLogic(),
     validators: {
@@ -174,7 +167,8 @@ export function PlanItemDialog({
           .max(2200, t("errors.tooLong", { max: 2200 })),
         productId: z.string(),
         publishAt: z.string().superRefine((raw, ctx) => {
-          if (!raw.trim()) return;
+          // A saved time may have passed by now. That is no reason to refuse a change of the text.
+          if (!raw || raw === savedPublishAt) return;
           const date = fromDateTimeLocal(raw);
           if (!date) {
             ctx.addIssue({ code: "custom", message: t("errors.publishAtInvalid") });
@@ -204,7 +198,15 @@ export function PlanItemDialog({
       };
 
       if (item) {
-        await save.mutateAsync({ campaignId, itemId: item.id, changes: payload }).catch(() => {});
+        const { publishAt, ...changes } = payload;
+        await save
+          .mutateAsync({
+            campaignId,
+            itemId: item.id,
+            // The server refuses a time in the past, so an unchanged one stays out.
+            changes: value.publishAt === savedPublishAt ? changes : { ...changes, publishAt },
+          })
+          .catch(() => {});
       } else {
         await add.mutateAsync({ campaignId, item: payload }).catch(() => {});
       }
@@ -222,7 +224,7 @@ export function PlanItemDialog({
       cta: item?.copy.cta ?? "",
       caption: item?.caption ?? "",
       productId: item?.product?.id ?? NO_PRODUCT,
-      publishAt: toDateTimeLocal(item?.publishAt ?? null),
+      publishAt: savedPublishAt,
     });
     add.reset();
     save.reset();
@@ -247,6 +249,8 @@ export function PlanItemDialog({
     >
       <DialogContent
         closeLabel={t("close")}
+        // Not `autoFocus`: the dialog could then not return the focus to the button that opened it.
+        initialFocus={() => document.getElementById(focusSchedule ? "publishAt" : "title")}
         className="max-h-[calc(100svh-2rem)] overflow-y-auto sm:max-w-130"
       >
         <DialogHeader>
@@ -281,7 +285,6 @@ export function PlanItemDialog({
                   label={t("fields.title")}
                   placeholder={t("fields.titlePlaceholder")}
                   maxLength={80}
-                  autoFocus={!focusSchedule}
                 />
               )}
             </form.Field>
@@ -319,6 +322,9 @@ export function PlanItemDialog({
                       ? t("fields.noProduct")
                       : (productOptions.find((p) => p.id === field.state.value)?.name ??
                         t("fields.noProduct"));
+                  const photoRejected =
+                    products.find((p) => p.id === field.state.value)?.photo.check.status ===
+                    "rejected";
                   return (
                     <Field>
                       <FieldLabel htmlFor="item-product">{t("fields.product")}</FieldLabel>
@@ -328,7 +334,11 @@ export function PlanItemDialog({
                           if (value) field.handleChange(value);
                         }}
                       >
-                        <SelectTrigger id="item-product" className="w-full">
+                        <SelectTrigger
+                          id="item-product"
+                          className="w-full"
+                          aria-describedby={photoRejected ? "item-product-message" : undefined}
+                        >
                           <SelectValue>{selectedName}</SelectValue>
                         </SelectTrigger>
                         <SelectContent>
@@ -340,6 +350,11 @@ export function PlanItemDialog({
                           ))}
                         </SelectContent>
                       </Select>
+                      {photoRejected && (
+                        <FieldDescription id="item-product-message">
+                          {t("fields.photoRejected")}
+                        </FieldDescription>
+                      )}
                     </Field>
                   );
                 }}
@@ -359,7 +374,6 @@ export function PlanItemDialog({
                         id="publishAt"
                         name="publishAt"
                         type="datetime-local"
-                        autoFocus={focusSchedule}
                         value={field.state.value}
                         onBlur={field.handleBlur}
                         onChange={(event) => field.handleChange(event.target.value)}
