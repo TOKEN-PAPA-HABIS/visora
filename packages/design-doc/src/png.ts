@@ -11,7 +11,7 @@ import { drawDesign, type ImageSource } from "./draw";
 import type { DesignBrand } from "./layout";
 import type { DesignDoc } from "./schema";
 
-type PngOptions = {
+export type PngOptions = {
   brand: Pick<DesignBrand, "palette" | "fonts">;
   /** Reads the file of an image layer: PNG, JPG or WebP. */
   readImage: (source: ImageSource) => Promise<Uint8Array>;
@@ -22,15 +22,28 @@ type PngOptions = {
  * loads a native module, so never import it from code that Next.js bundles.
  */
 export async function renderPng(doc: DesignDoc, { brand, readImage }: PngOptions) {
-  for (const font of [brand.fonts.heading, brand.fonts.body]) useFont(font);
+  const canvas = drawCanvas(doc, { brand, images: await loadImages(doc, readImage) });
+  return new Uint8Array(await canvas.toBuffer("png"));
+}
 
-  const images = new Map<ImageSource, Image>();
+type Images = Map<ImageSource, Image>;
+
+export async function loadImages(doc: DesignDoc, readImage: PngOptions["readImage"]) {
+  const images: Images = new Map();
   await Promise.all(
     doc.layers.map(async (layer) => {
       if (layer.type !== "image") return;
       images.set(layer.source, await loadImage(Buffer.from(await readImage(layer.source))));
     }),
   );
+  return images;
+}
+
+export function drawCanvas(
+  doc: DesignDoc,
+  { brand, images }: Pick<PngOptions, "brand"> & { images: Images },
+): Canvas {
+  for (const font of [brand.fonts.heading, brand.fonts.body]) useFont(font);
 
   const stage = new Konva.Stage({ width: doc.width, height: doc.height });
   try {
@@ -39,8 +52,7 @@ export async function renderPng(doc: DesignDoc, { brand, readImage }: PngOptions
     const imageFor = (source: ImageSource) => images.get(source) as unknown as CanvasImageSource;
     layer.add(drawDesign(doc, { brand, imageFor }));
     stage.add(layer);
-    const canvas = stage.toCanvas({ pixelRatio: 1 }) as unknown as Canvas;
-    return new Uint8Array(await canvas.toBuffer("png"));
+    return stage.toCanvas({ pixelRatio: 1 }) as unknown as Canvas;
   } finally {
     stage.destroy();
   }

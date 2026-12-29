@@ -1,8 +1,10 @@
 import {
+  brandProblemSchema,
   contentLanguageSchema,
   planItemContentSchema,
   planSummarySchema,
 } from "@visora/db/values/campaign";
+import { textSlotSchema } from "@visora/design-doc/schema";
 import { z } from "zod";
 
 import { agentRunErrorSchema, agentRunProgressSchema, planStepSchema } from "./agent-run";
@@ -39,11 +41,23 @@ export const planItemSchema = planItemInputSchema.omit({ productId: true }).exte
       photoUrl: z.string(),
     })
     .nullable(),
-  /** The finished design, or null while there is none. */
+  /** The finished design, or null while the agent still makes, checks or corrects it. */
   design: z
     .object({
       /** A PNG in the size of the **Format**. Short-lived, like every file link. */
       imageUrl: z.string(),
+      /** The **Brand check**. Null for a design from before there was one. */
+      check: z
+        .object({
+          passed: z.boolean(),
+          /** 0 to 100, for information: only the problems decide. */
+          score: z.int().min(0).max(100),
+          /** What is still wrong. Empty when it passed. */
+          problems: z.array(brandProblemSchema),
+        })
+        .nullable(),
+      /** The texts the agent had to correct after the user approved them. */
+      corrections: z.array(z.object({ slot: textSlotSchema, from: z.string(), to: z.string() })),
     })
     .nullable(),
 });
@@ -98,7 +112,7 @@ export const campaignSchema = z.discriminatedUnion("state", [
   }),
   /** The agent makes the designs. Poll while in this state. */
   base.extend({ state: z.literal("plan_approved"), plan: planSchema }),
-  /** Every item has its design. */
+  /** Every item has its design. One that failed its **Brand check** for good has too. */
   base.extend({ state: z.literal("designs_ready"), plan: planSchema }),
 ]);
 export type Campaign = z.infer<typeof campaignSchema>;
@@ -115,6 +129,8 @@ export const campaignListSchema = z.object({
       /** Why the newest run is paused or failed. */
       error: agentRunErrorSchema.nullable(),
       itemCount: z.int().nonnegative(),
+      /** How many finished designs did not pass their **Brand check**. */
+      failedChecks: z.int().nonnegative(),
       period: planSchema.shape.period,
       updatedAt: z.date(),
     }),

@@ -12,7 +12,14 @@ import { z } from "zod";
 
 import { type RunContext, type RunDefinition, defineTool } from "./definition";
 import { type DesignDeps, createDesigns, designInstructions } from "./designs";
-import { amountsIn, amountsOf, formatRupiah, percentagesIn } from "./plan-facts";
+import {
+  amountsIn,
+  amountsOf,
+  formatRupiah,
+  notesOf,
+  percentagesIn,
+  sellerWrote,
+} from "./plan-facts";
 import { type Transaction, assertRunning, findStep } from "./run-state";
 
 const instructions = `You are Visora's campaign planner. A small Indonesian seller tells you in one sentence what they want to promote. You propose a plan: which images to make, in which formats, and the text on each one. The seller checks and changes the plan before any image is made, and is not a marketer. After their approval you make the designs.
@@ -135,9 +142,6 @@ async function findCampaign(db: Database | Transaction, { run }: Pick<RunContext
 type Campaign = Awaited<ReturnType<typeof findCampaign>>;
 type Item = Campaign["assets"][number];
 
-const notesOf = ({ planApprovals }: Campaign) =>
-  planApprovals.flatMap(({ decision, note }) => (decision === "rejected" && note ? [note] : []));
-
 const isApproved = ({ planApprovals }: Campaign) =>
   planApprovals.some(({ decision }) => decision === "approved");
 
@@ -179,10 +183,10 @@ function findProblems(input: PlanInput, current: Campaign): string[] {
   const problems: string[] = [];
   const { period, discount, items } = input;
   const products = new Map(current.brand.products.map((product) => [product.id, product]));
-  const sellerWrote = [current.goal, ...notesOf(current)];
+  const written = sellerWrote(current);
 
   const quote = (field: string, words: string) => {
-    if (!sellerWrote.some((text) => simplify(text).includes(simplify(words)))) {
+    if (!written.some((text) => simplify(text).includes(simplify(words)))) {
       problems.push(
         `${field}.goalSays: "${words}" is not in the goal or a change request. Copy the seller's words exactly, or make ${field} null when they say nothing about it`,
       );
@@ -211,7 +215,7 @@ function findProblems(input: PlanInput, current: Campaign): string[] {
   const keep = current.assets.filter(
     (item) => current.plan?.discountPercent === percent || item.changedByUser,
   );
-  const known = [...sellerWrote, ...keep.map((item) => `${imageTexts(item)}\n${item.caption}`)];
+  const known = [...written, ...keep.map((item) => `${imageTexts(item)}\n${item.caption}`)];
   const knownAmounts = new Set(known.flatMap(amountsIn));
   const knownPercentages = new Set(known.flatMap(percentagesIn));
   if (percent !== null) knownPercentages.add(percent);
@@ -271,9 +275,9 @@ export function createCampaignRun(deps: DesignDeps): RunDefinition {
   const designs = createDesigns(deps);
   return {
     instructions,
-    // Two turns for a plan, one or two for each of the two change requests and two for the designs; the
-    // rest is room to correct mistakes.
-    maxTurns: 24,
+    // Two turns for a plan, one or two for each of the two change requests, three for the designs and
+    // their check, and up to three for each of the two auto-fixes; the rest is room for mistakes.
+    maxTurns: 30,
 
     async firstMessages(context) {
       const current = await findCampaign(context.db, context);

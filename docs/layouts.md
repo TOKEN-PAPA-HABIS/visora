@@ -26,6 +26,8 @@ brand kit (palette, fonts, logos) ─┘
 - **In the browser**: `components/design-canvas.tsx` in `apps/web` shows a design that cannot be edited. It loads the fonts and images first, because a canvas does not wait for them. Import `draw` with a dynamic `import()` in an effect, so that the server never loads Konva.
 - **On the server**: `renderPng(doc, { brand, readImage })` from `@visora/design-doc/png` gives the PNG, in about 0.1 s. It loads the native module `skia-canvas`, so use it in the worker only, never in code that Next.js bundles.
 
+- **To judge a design**, `measureDesign(doc, { brand, readImage })` from `@visora/design-doc/measure` returns the contrast of each text in every palette colour, the contrast of the logo and the share of off-palette colours. It takes about 0.7 s, and is for the worker only, too.
+
 The two differ only in the smoothing of edges, and in emoji: the server draws them with Noto, a browser with the emoji of the device.
 
 ## Formats

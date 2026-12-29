@@ -18,7 +18,10 @@ export type Line = {
     | "approval"
     | "approved"
     | "backgrounds"
-    | "designs";
+    | "designs"
+    | "checks"
+    | "fixes"
+    | "checkFailed";
   /** What the step found: a version or a number of things. */
   value?: number;
 };
@@ -77,6 +80,10 @@ function toLines(steps: PlanStep[], first: boolean) {
   return lines;
 }
 
+/** The finished designs that did not pass the **Brand check**. */
+export const countFailedChecks = (plan: Campaign["plan"]) =>
+  plan?.items.filter(({ design }) => design?.check?.passed === false).length ?? 0;
+
 /** The work after the approval. `status` belongs to the part the agent is at. */
 function toDesignLines({ steps, plan, planApprovedAt }: Campaign, status: LineStatus): Line[] {
   const now = steps.filter(({ createdAt }) => createdAt >= planApprovedAt!);
@@ -86,17 +93,35 @@ function toDesignLines({ steps, plan, planApprovedAt }: Campaign, status: LineSt
     // A background can be made again after the first designs.
     !backgrounds.some((step) => step.status === "running") &&
     backgrounds.at(-1)?.status !== "error";
-  const passed = status === "done" || composing;
-  return [
-    { key: "approval", status: "done", text: "approved" },
-    {
-      key: "backgrounds",
-      status: passed ? "done" : status,
-      text: "backgrounds",
-      value: plan?.items.length,
-    },
-    { key: "designs", status: passed ? status : "waiting", text: "designs" },
+  const checks = now.filter(({ tool }) => tool === "run_brand_qc");
+  const correcting = checks.some(({ result }) => result?.type === "brand_check" && !result.passed);
+
+  const parts: Line[] = [
+    { key: "backgrounds", status, text: "backgrounds", value: plan?.items.length },
+    { key: "designs", status, text: "designs" },
   ];
+  // The designs of an older campaign were never checked.
+  const checked = plan?.items.some(({ design }) => design?.check);
+  if (status !== "done" || checked) parts.push({ key: "checks", status, text: "checks" });
+  // From here on, new backgrounds, designs and checks belong to the correction.
+  if (correcting) parts.push({ key: "fixes", status, text: "fixes" });
+
+  const current = correcting
+    ? "fixes"
+    : checks.length > 0
+      ? "checks"
+      : composing
+        ? "designs"
+        : "backgrounds";
+  const at = parts.findIndex(({ key }) => key === current);
+  const lines: Line[] = parts.map((line, index) =>
+    index === at || status === "done" ? line : { ...line, status: index < at ? "done" : "waiting" },
+  );
+  const failedChecks = countFailedChecks(plan);
+  if (status === "done" && failedChecks > 0) {
+    lines.push({ key: "checkFailed", status: "failed", text: "checkFailed", value: failedChecks });
+  }
+  return [{ key: "approval", status: "done", text: "approved" }, ...lines];
 }
 
 /** Adds where the run stands now to the lines of the last request. */

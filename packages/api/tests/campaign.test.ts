@@ -3,6 +3,7 @@ import { agentRun, agentStep, approval } from "@visora/db/schema/agent";
 import { brandKit, media, product } from "@visora/db/schema/brand";
 import { asset, assetVersion, campaign } from "@visora/db/schema/campaign";
 import { createTestDatabase } from "@visora/db/testing";
+import type { AssetCopy } from "@visora/design-doc/schema";
 import { afterAll, beforeAll, expect, test } from "bun:test";
 import { eq } from "drizzle-orm";
 
@@ -262,8 +263,20 @@ test("an approved plan lets the run continue and cannot be changed", async () =>
   });
 });
 
-/** What `render_template` leaves behind for one item. */
-async function makeDesign(brandId: string, assetId: string) {
+const measured = { contrast: 3.1, textSize: 40, offPalette: 2, logoContrast: 8 };
+
+type Check = Partial<Pick<typeof assetVersion.$inferInsert, "qcPassed" | "qcScore" | "qcReport">>;
+
+/** What the agent leaves behind for one item, after the **Brand check** unless `status` says so. */
+async function makeDesign(
+  brandId: string,
+  assetId: string,
+  {
+    status = "ready",
+    copy = { headline: "Diskon 20%" },
+    ...check
+  }: Check & { status?: (typeof asset.$inferInsert)["status"]; copy?: AssetCopy } = {},
+) {
   const [render] = await db
     .insert(media)
     .values({
@@ -276,7 +289,6 @@ async function makeDesign(brandId: string, assetId: string) {
       sizeBytes: 1,
     })
     .returning();
-  const copy = { headline: "Diskon 20%" };
   const [version] = await db
     .insert(assetVersion)
     .values({
@@ -284,6 +296,7 @@ async function makeDesign(brandId: string, assetId: string) {
       version: 1,
       reason: "initial",
       renderMediaId: render!.id,
+      ...check,
       designDoc: {
         version: 1,
         width: 1080,
@@ -294,9 +307,69 @@ async function makeDesign(brandId: string, assetId: string) {
       },
     })
     .returning();
-  await db.update(asset).set({ currentVersionId: version!.id }).where(eq(asset.id, assetId));
+  await db
+    .update(asset)
+    .set({ currentVersionId: version!.id, status })
+    .where(eq(asset.id, assetId));
   return render!.id;
 }
+
+test("a design is hidden until its check is done, then it shows what is wrong and what changed", async () => {
+  const { client, brandId, campaignId, approvalId, runId } = await reviewing({ items: 3 });
+  await client.approval.decide({ approvalId, decision: "approved" });
+  const { plan } = await client.campaign.get({ campaignId });
+  const [first, second, third] = plan!.items.map(({ id }) => id) as [string, string, string];
+
+  await makeDesign(brandId, first, { status: "generating" });
+  expect(await client.campaign.get({ campaignId })).toMatchObject({
+    state: "plan_approved",
+    plan: { items: [{ design: null }, { design: null }, { design: null }] },
+  });
+
+  await db.update(asset).set({ status: "ready" }).where(eq(asset.id, first));
+  await makeDesign(brandId, second, {
+    copy: { headline: "Diskon 20 persen" },
+    qcPassed: true,
+    qcScore: 96,
+    qcReport: { problems: [], measured },
+  });
+  const problems = [
+    { type: "contrast" as const, slot: "headline" as const, contrast: 3.1, better: null },
+  ];
+  await makeDesign(brandId, third, {
+    status: "qc_failed",
+    qcPassed: false,
+    qcScore: 62,
+    qcReport: { problems, measured },
+  });
+  await db.insert(agentStep).values(
+    [false, true].map((passed, index) => ({
+      runId,
+      seq: index + 1,
+      tool: "run_brand_qc" as const,
+      toolCallId: `check-${index}`,
+      status: "ok" as const,
+      output: { itemId: third, passed, problems, fixesLeft: 0 },
+    })),
+  );
+
+  const finished = await client.campaign.get({ campaignId });
+  expect(finished.state).toBe("designs_ready");
+  const { campaigns } = await client.campaign.list();
+  expect(campaigns).toMatchObject([{ state: "designs_ready", failedChecks: 1 }]);
+  expect(finished.plan!.items.map(({ design }) => design)).toMatchObject([
+    { check: null, corrections: [] },
+    {
+      check: { passed: true, score: 96, problems: [] },
+      corrections: [{ slot: "headline", from: "Diskon 20%", to: "Diskon 20 persen" }],
+    },
+    { check: { passed: false, score: 62, problems }, corrections: [] },
+  ]);
+  expect(finished.steps.slice(-2).map(({ result }) => result)).toEqual([
+    { type: "brand_check", passed: false },
+    { type: "brand_check", passed: true },
+  ]);
+});
 
 test("the designs of an approved plan appear one by one, and a retry keeps them", async () => {
   const { client, brandId, campaignId, approvalId, runId, queued } = await reviewing({ items: 2 });

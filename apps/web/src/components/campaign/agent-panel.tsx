@@ -18,7 +18,7 @@ import { UserAvatar } from "@/components/user-avatar";
 import { AgentActions, AgentInput } from "./agent-actions";
 import { AgentLines } from "./agent-lines";
 import { AgentMessage } from "./agent-message";
-import { type Round, toRounds } from "./agent-rounds";
+import { type Round, countFailedChecks, toRounds } from "./agent-rounds";
 import { CampaignStatus } from "./campaign-status";
 import { CONVERSATION } from "./use-keep-focus";
 
@@ -47,7 +47,13 @@ export function AgentPanel({ campaign, userName }: Props) {
         </h2>
         {/* Tells a screen reader when the agent is done. */}
         <div role="status">
-          {campaign && <CampaignStatus state={campaign.state} error={campaign.run.error} />}
+          {campaign && (
+            <CampaignStatus
+              state={campaign.state}
+              error={campaign.run.error}
+              failedChecks={countFailedChecks(campaign.plan)}
+            />
+          )}
         </div>
       </header>
       {campaign ? (
@@ -85,7 +91,9 @@ function Conversation({ campaign, userName }: { campaign: Campaign; userName: st
               />
             ))}
             {campaign.state === "designs_ready" && (
-              <AgentMessage id="designs-ready">{t("designsReady")}</AgentMessage>
+              <AgentMessage id="designs-ready">
+                {t("designsReady", { failed: countFailedChecks(campaign.plan) })}
+              </AgentMessage>
             )}
             <AgentActions campaign={campaign} />
           </MessageScrollerContent>

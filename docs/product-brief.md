@@ -494,11 +494,15 @@ Decided constraints [DECIDED, domain 2026-12-21]:
 
 - **One plan item = one asset.** There is no separate plan-item table: an asset in `planned` status is the plan item. Its `publishAt` becomes a `schedule` row once the asset is approved; an asset without one (e.g. a marketplace listing image) is exported but never scheduled.
 - **Formats**: the agent plans only with presets. A user may add a custom format of 256 to 4096 px per side, which carries no channel. Custom formats get the same QC and export as presets.
-- **Prices are text, not fields.** An asset's copy has no price slot; a price appears only inside the headline, subline or CTA. When the text names a price for a product whose price is known, QC checks it against that price after the goal's discount; otherwise the price check is skipped.
+- **Prices are text, not fields.** An asset's copy has no price slot; a price appears only inside the headline, subline or CTA. When the text names a price for a product whose price is known, QC checks it against that price, with and without the goal's discount; otherwise the price check is skipped. Amounts the user wrote are always accepted: in the goal, in a change request, or in an item they edited, such as "2 cup Rp40.000" (2026-12-29).
 - **A failing Brand check blocks approval.** After 2 auto-fixes the asset stays `qc_failed`; the user edits it (QC re-runs), requests a revision, or discards it.
 - **Editing an approved asset voids its approval**, re-runs QC, and needs a new approval before export.
 - **Every auto-fix and revision creates an `asset_version`**, and so does editing an approved asset. Only the latest version can be approved or exported; older ones stay viewable (Media's "Did not pass" filter).
 - **QC rules are fixed for every brand** in the MVP and shown read-only on the Brand Kit page: contrast ≥ 4.5:1, minimum text size, on-palette colours, logo visible, spelling and price, no stray text in the background.
+  - All of them must pass. The score from 0 to 100 is only information: 80 or more when the design passed, less when it did not (2026-12-29).
+  - "On-palette" means that at most a third of the visible background has a tint that neither the palette nor a blend of it has. Backgrounds made for the brand itself stay below 12%.
+  - Everyday Indonesian ("yuk", "ngopi", "gaskeun") is not a spelling mistake.
+  - The agent may change an approved text only for a typo, a wrong price or a text that does not fit, and the user sees what changed below the design.
 
 ### 8.3 Agent loop that stops at gates (the technical core)
 

@@ -1,11 +1,12 @@
 import type { Campaign, PlanItem } from "@visora/api/contracts/campaign";
+import { MIN_TEXT_CONTRAST } from "@visora/design-doc/contrast";
 import { formats } from "@visora/design-doc/formats";
 import { Badge, BadgeDot } from "@visora/ui/components/badge";
 import { Skeleton } from "@visora/ui/components/skeleton";
 import { Spinner } from "@visora/ui/components/spinner";
 import { cn } from "@visora/ui/lib/utils";
 import { CirclePauseIcon, TriangleAlertIcon } from "lucide-react";
-import { useTranslations } from "next-intl";
+import { useFormatter, useTranslations } from "next-intl";
 
 import { CampaignHeading } from "./campaign-heading";
 
@@ -49,7 +50,7 @@ function DesignCard({ item, missing: reason }: { item: PlanItem; missing: Missin
   const t = useTranslations("campaign.designs");
   const { title, format, design } = item;
   const { width, height } = formats[format];
-  const { badge, icon } = missing[reason];
+  const { icon } = missing[reason];
 
   return (
     <li className="flex w-full flex-col gap-2 sm:w-60">
@@ -57,10 +58,7 @@ function DesignCard({ item, missing: reason }: { item: PlanItem; missing: Missin
         <h2 className="min-w-0 flex-1 truncate text-muted-foreground" title={title}>
           {t(`formats.${format}`)} · {title}
         </h2>
-        <Badge variant={design ? "success" : badge}>
-          <BadgeDot />
-          {t(`status.${design ? "ready" : reason}`)}
-        </Badge>
+        <DesignBadge design={design} missing={reason} />
       </div>
       <div
         style={{ aspectRatio: `${width} / ${height}` }}
@@ -87,6 +85,87 @@ function DesignCard({ item, missing: reason }: { item: PlanItem; missing: Missin
           </>
         )}
       </div>
+      {design && <CheckNotes design={design} />}
     </li>
   );
+}
+
+type Design = NonNullable<PlanItem["design"]>;
+type Problem = NonNullable<Design["check"]>["problems"][number];
+
+function DesignBadge({ design, missing: reason }: { design: Design | null; missing: Missing }) {
+  const t = useTranslations("campaign.designs.status");
+  const check = design?.check;
+
+  return (
+    <Badge
+      variant={design ? (check?.passed === false ? "danger" : "success") : missing[reason].badge}
+    >
+      <BadgeDot />
+      {check
+        ? t(check.passed ? "passed" : "checkFailed", { score: check.score })
+        : t(design ? "ready" : reason)}
+    </Badge>
+  );
+}
+
+/** Why a design did not pass the **Brand check**, and the approved texts the agent had to change. */
+function CheckNotes({ design: { check, corrections } }: { design: Design }) {
+  const t = useTranslations("campaign.designs");
+  const problems = check?.problems ?? [];
+
+  return (
+    <>
+      {problems.length > 0 && (
+        <ul className="flex flex-col gap-1 text-danger-foreground">
+          {problems.map((problem) => (
+            <li key={JSON.stringify(problem)}>
+              <ProblemText problem={problem} />
+            </li>
+          ))}
+        </ul>
+      )}
+      {corrections.length > 0 && (
+        <div className="flex flex-col gap-1 text-muted-foreground">
+          <h3 className="font-medium text-foreground">{t("corrections")}</h3>
+          <ul className="flex flex-col gap-1">
+            {corrections.map(({ slot, from, to }) => (
+              <li key={slot} className="wrap-break-word">
+                {t("correction", { slot: t(`slots.${slot}`), from, to })}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+    </>
+  );
+}
+
+function ProblemText({ problem }: { problem: Problem }) {
+  const t = useTranslations("campaign.designs");
+  const format = useFormatter();
+
+  switch (problem.type) {
+    case "contrast":
+      return t("problems.contrast", {
+        slot: t(`slots.${problem.slot}`),
+        contrast: format.number(problem.contrast),
+        minimum: format.number(MIN_TEXT_CONTRAST),
+      });
+    case "too_long":
+      return t("problems.too_long", { slot: t(`slots.${problem.slot}`) });
+    case "spelling":
+      return t("problems.spelling", {
+        slot: t(`slots.${problem.slot}`),
+        wrong: problem.wrong,
+        correct: problem.correct,
+      });
+    case "price":
+      return t("problems.price", {
+        slot: t(`slots.${problem.slot}`),
+        amount: format.number(problem.amountIdr),
+      });
+    default:
+      return t(`problems.${problem.type}`);
+  }
 }

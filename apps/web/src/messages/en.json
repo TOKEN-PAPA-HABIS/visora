@@ -388,7 +388,8 @@
       "plan_review": "Plan ready",
       "plan_approved": "Making designs…",
       "declined": "Needs another request",
-      "designs_ready": "Designs ready"
+      "designs_ready": "Designs ready",
+      "checkFailed": "Needs a look"
     },
     "agent": {
       "title": "Visora agent",
@@ -409,7 +410,10 @@
         "approval": "Waiting for your approval",
         "approved": "You approved the plan",
         "backgrounds": "{value, plural, =0 {Making the backgrounds} one {Making the background of # design} other {Making the backgrounds of # designs}}",
-        "designs": "Adding the texts, photos and logo"
+        "designs": "Adding the texts, photos and logo",
+        "checks": "Brand check for each design",
+        "fixes": "Correcting designs that did not pass",
+        "checkFailed": "{value, plural, one {# design} other {# designs}} did not pass the check"
       },
       "stepStatus": {
         "done": "Done",
@@ -448,7 +452,7 @@
         "tooShort": "Write at least {min} characters."
       },
       "stale": "This campaign has just changed. Check it first, then try again if you still need to.",
-      "designsReady": "All designs are ready. Have a look.",
+      "designsReady": "{failed, plural, =0 {All designs are ready. Have a look.} other {All designs are ready, but {failed} did not pass the check. You can read why below the design.}}",
       "pausedDesigns": "The finished designs are saved. Click Continue in a little while, and I make the rest.",
       "failedDesigns": "The finished designs are saved. Click Try again, and I make the rest."
     },
@@ -591,13 +595,31 @@
         "ready": "Done",
         "making": "Making…",
         "paused": "Paused",
-        "failed": "Failed"
+        "failed": "Failed",
+        "passed": "Passed {score}",
+        "checkFailed": "Needs a look {score}"
       },
       "missing": {
         "making": "Making the design…",
         "paused": "Not made yet",
         "failed": "Could not be made"
-      }
+      },
+      "slots": {
+        "headline": "Main text",
+        "subline": "Supporting text",
+        "cta": "Call to action"
+      },
+      "problems": {
+        "contrast": "{slot} is hard to read (contrast {contrast}:1, at least {minimum}:1 needed).",
+        "too_long": "{slot} is too long for this design.",
+        "spelling": "{slot}: “{wrong}” looks like a typo. Perhaps you mean “{correct}”.",
+        "price": "{slot}: Rp{amount} does not match the price in your product list.",
+        "off_palette": "Many colours in the background are not your brand colours.",
+        "logo": "The logo is hard to see.",
+        "stray_text": "There is text in the background that should not be there."
+      },
+      "corrections": "Texts the agent corrected",
+      "correction": "{slot}: “{from}” is now “{to}”"
     },
     "notFound": {
       "title": "Campaign not found",

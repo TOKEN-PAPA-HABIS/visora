@@ -2,6 +2,7 @@ import "varlock/auto-load";
 import {
   createAgent,
   createBackgrounds,
+  createBrandCheck,
   createBrandKitRun,
   createCampaignRun,
   createCutouts,
@@ -31,6 +32,7 @@ const agent = createAgent({
     campaign: createCampaignRun({
       storage,
       backgrounds: createBackgrounds({ db, storage, provider: createImageProvider(ENV) }),
+      checkBrand: createBrandCheck({ model: models.qc }),
     }),
   },
 });

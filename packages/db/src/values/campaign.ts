@@ -1,5 +1,5 @@
 import { type FormatKey, formats } from "@visora/design-doc/formats";
-import { assetCopySchema } from "@visora/design-doc/schema";
+import { assetCopySchema, paletteRoleSchema, textSlotSchema } from "@visora/design-doc/schema";
 import { z } from "zod";
 
 // Shapes of the values stored by schema/campaign.ts; the rules in values/brand.ts apply here too.
@@ -36,3 +36,42 @@ export const planSummarySchema = z.object({
   assumptions: z.array(z.string().trim().min(1).max(300)).max(6),
 });
 export type PlanSummary = z.infer<typeof planSummarySchema>;
+
+/** How often the agent corrects one design that failed its **Brand check**. */
+export const MAX_AUTO_FIXES = 2;
+
+const onText = <Type extends string>(type: Type) =>
+  z.object({ type: z.literal(type), slot: textSlotSchema });
+
+/** Something the **Brand check** found. One problem is enough to fail a design. */
+export const brandProblemSchema = z.discriminatedUnion("type", [
+  onText("contrast").extend({
+    contrast: z.number(),
+    /** The brand colour that reads best there. Null when none is readable. */
+    better: paletteRoleSchema.nullable(),
+  }),
+  onText("too_long"),
+  onText("spelling").extend({ wrong: z.string(), correct: z.string() }),
+  /** An amount in rupiah that is not the product's price, with or without the discount. */
+  onText("price").extend({ amountIdr: z.int() }),
+  z.object({ type: z.literal("off_palette") }),
+  z.object({ type: z.literal("logo") }),
+  /** `text` is what can be read in the background, or a description of it. */
+  z.object({ type: z.literal("stray_text"), text: z.string() }),
+]);
+export type BrandProblem = z.infer<typeof brandProblemSchema>;
+
+/** The result of a **Brand check**, stored on the **Asset version**. */
+export const brandReportSchema = z.object({
+  problems: z.array(brandProblemSchema),
+  measured: z.object({
+    /** The lowest contrast of a text with what is behind it. */
+    contrast: z.number(),
+    /** The smallest text, in pixels. */
+    textSize: z.number(),
+    /** The percentage of the picture in colours that do not belong to the brand. */
+    offPalette: z.number(),
+    logoContrast: z.number(),
+  }),
+});
+export type BrandReport = z.infer<typeof brandReportSchema>;

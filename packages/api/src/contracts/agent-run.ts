@@ -28,7 +28,7 @@ export const agentRunProgressSchema = z.object({
 });
 export type AgentRunProgress = z.infer<typeof agentRunProgressSchema>;
 
-/** What a finished planning step found or made. */
+/** What a finished step found or made. */
 export const planStepResultSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("brand_kit"), version: z.int().positive() }),
   z.object({ type: z.literal("products"), count: z.int().nonnegative() }),
@@ -38,6 +38,8 @@ export const planStepResultSchema = z.discriminatedUnion("type", [
     /** After a change request: one sentence from the agent about what it changed. */
     reply: z.string().nullable(),
   }),
+  /** The **Brand check** of one design. After `passed: false` the agent may correct it. */
+  z.object({ type: z.literal("brand_check"), passed: z.boolean() }),
 ]);
 export type PlanStepResult = z.infer<typeof planStepResultSchema>;
 

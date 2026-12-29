@@ -4,6 +4,7 @@ import { agentRun } from "@visora/db/schema/agent";
 import { product } from "@visora/db/schema/brand";
 import { asset, campaign } from "@visora/db/schema/campaign";
 import { formats } from "@visora/design-doc/formats";
+import { textSlots } from "@visora/design-doc/schema";
 import { and, count, eq, max, sql } from "drizzle-orm";
 import { z } from "zod";
 
@@ -11,6 +12,7 @@ import type { Context } from "../context";
 import {
   type PlanStep,
   type PlanStepResult,
+  brandCheckedSchema,
   brandKitReadSchema,
   planSavedSchema,
   productsReadSchema,
@@ -48,7 +50,7 @@ const withProgress = {
     with: { steps: { orderBy: { seq: "asc" } } },
   },
   planApprovals: { orderBy: { createdAt: "asc" } },
-  assets: { columns: { id: true, currentVersionId: true } },
+  assets: { columns: { id: true, status: true } },
 } as const;
 
 function findCampaign({ db, session }: { db: Database; session: Session }, id: string) {
@@ -62,7 +64,7 @@ function findCampaign({ db, session }: { db: Database; session: Session }, id: s
         orderBy: { position: "asc", id: "asc" },
         with: {
           product: { with: { photo: true } },
-          currentVersion: { columns: { id: true }, with: { render: true } },
+          currentVersion: { with: { render: true } },
         },
       },
     },
@@ -71,14 +73,18 @@ function findCampaign({ db, session }: { db: Database; session: Session }, id: s
 type Row = NonNullable<Awaited<ReturnType<typeof findCampaign>>>;
 
 type Progress = Pick<Row, "agentRuns" | "planApprovals"> & {
-  assets: Pick<Row["assets"][number], "currentVersionId">[];
+  assets: Pick<Row["assets"][number], "status">[];
 };
+
+/** Before that, the agent may still correct the design, so nobody sees it. */
+const isFinished = ({ status }: Progress["assets"][number]) =>
+  status !== "planned" && status !== "generating";
 
 function stateOf({ agentRuns, planApprovals, assets }: Progress) {
   const run = agentRuns[0]!;
   const latest = planApprovals.at(-1);
   const approved = latest?.decision === "approved";
-  if (approved && assets.every((item) => item.currentVersionId)) {
+  if (approved && assets.every(isFinished)) {
     return { state: "designs_ready" as const, run };
   }
   switch (run.status) {
@@ -97,9 +103,27 @@ function stateOf({ agentRuns, planApprovals, assets }: Progress) {
   return { state: approved ? ("plan_approved" as const) : ("planning" as const), run };
 }
 
+async function toDesign(
+  { storage }: Context,
+  { currentVersion, copy, status }: Row["assets"][number],
+): Promise<PlanItem["design"]> {
+  if (!currentVersion?.render || !isFinished({ status })) return null;
+  const { render, designDoc, qcPassed, qcScore, qcReport } = currentVersion;
+  return {
+    imageUrl: await storage.signDownload(render.storageKey),
+    check:
+      qcPassed === null || qcScore === null
+        ? null
+        : { passed: qcPassed, score: qcScore, problems: qcReport?.problems ?? [] },
+    corrections: textSlots.flatMap((slot) => {
+      const [from, to] = [copy[slot], designDoc.content.copy[slot]];
+      return from && to && from !== to ? [{ slot, from, to }] : [];
+    }),
+  };
+}
+
 async function toItem(context: Context, row: Row["assets"][number]): Promise<PlanItem> {
   const { id, title, formatKey, copy, caption, publishAt } = row;
-  const render = row.currentVersion?.render ?? null;
   return {
     id,
     title,
@@ -113,7 +137,7 @@ async function toItem(context: Context, row: Row["assets"][number]): Promise<Pla
       priceIdr: row.product.priceIdr,
       photoUrl: await context.storage.signDownload(row.product.photo.storageKey),
     },
-    design: render && { imageUrl: await context.storage.signDownload(render.storageKey) },
+    design: await toDesign(context, row),
   };
 }
 
@@ -146,6 +170,10 @@ function resultOf({ tool, status, output }: StepRow): PlanStepResult | null {
     case "plan_campaign": {
       const { data } = planSavedSchema.safeParse(output);
       return data ? { type: "plan", itemCount: data.itemCount, reply: data.reply } : null;
+    }
+    case "run_brand_qc": {
+      const { data } = brandCheckedSchema.safeParse(output);
+      return data ? { type: "brand_check", passed: data.passed } : null;
     }
   }
   return null;
@@ -363,6 +391,7 @@ export const campaignRouter = {
         state: stateOf(row).state,
         error: row.agentRuns[0]!.error,
         itemCount: row.assets.length,
+        failedChecks: row.assets.filter(({ status }) => status === "qc_failed").length,
         period: toPeriod(row),
         updatedAt: row.updatedAt,
       })),
