@@ -1,8 +1,10 @@
 import {
+  MAX_REVISIONS,
   brandProblemSchema,
   contentLanguageSchema,
   planItemContentSchema,
   planSummarySchema,
+  revisionReasonSchema,
 } from "@visora/db/values/campaign";
 import { textSlotSchema } from "@visora/design-doc/schema";
 import { z } from "zod";
@@ -41,9 +43,10 @@ export const planItemSchema = planItemInputSchema.omit({ productId: true }).exte
       photoUrl: z.string(),
     })
     .nullable(),
-  /** The finished design, or null while the agent still makes, checks or corrects it. */
+  /** The finished design, or null while the agent still makes, checks, corrects or revises it. */
   design: z
     .object({
+      versionId: z.uuid(),
       /** A PNG in the size of the **Format**. Short-lived, like every file link. */
       imageUrl: z.string(),
       /** The **Brand check**. Null for a design from before there was one. */
@@ -60,6 +63,12 @@ export const planItemSchema = planItemInputSchema.omit({ productId: true }).exte
       corrections: z.array(z.object({ slot: textSlotSchema, from: z.string(), to: z.string() })),
     })
     .nullable(),
+  /**
+   * What the user decided about the finished design. Null until there is one. While it is `revising`,
+   * the last entry of `revisions` for this item says how that goes.
+   */
+  review: z.enum(["open", "approved", "revising", "discarded"]).nullable(),
+  revisionsLeft: z.int().min(0).max(MAX_REVISIONS),
 });
 export type PlanItem = z.infer<typeof planItemSchema>;
 
@@ -71,6 +80,32 @@ export const planSchema = z.object({
   items: z.array(planItemSchema),
 });
 export type Plan = z.infer<typeof planSchema>;
+
+/** Where the user stands with the designs. Discarded ones do not count. */
+export const reviewSummarySchema = z.object({
+  total: z.int().nonnegative(),
+  approved: z.int().nonnegative(),
+  /** Did not pass their **Brand check**, so the user has to do something. */
+  failedChecks: z.int().nonnegative(),
+  /** The agent makes a new version of these now. */
+  revising: z.int().nonnegative(),
+  /** Their **Revision** is paused or failed, so the user has to continue it or leave them out. */
+  stoppedRevisions: z.int().nonnegative(),
+});
+export type ReviewSummary = z.infer<typeof reviewSummarySchema>;
+
+/** One time the user sent a design back, with what the agent did for it. */
+export const revisionSchema = z.object({
+  id: z.uuid(),
+  itemId: z.uuid(),
+  note: z.string().nullable(),
+  reasons: z.array(revisionReasonSchema),
+  createdAt: z.date(),
+  /** Continue a paused one with `agentRun.resume`, and a failed one with `asset.retryRevision`. */
+  run: agentRunProgressSchema.pick({ id: true, status: true, error: true }),
+  steps: z.array(planStepSchema),
+});
+export type Revision = z.infer<typeof revisionSchema>;
 
 const base = z.object({
   id: z.uuid(),
@@ -89,6 +124,9 @@ const base = z.object({
   /** Set once the user has approved the plan. From then on the agent makes the designs. */
   planApprovedAt: z.date().nullable(),
   changesLeft: z.int().min(0).max(MAX_PLAN_CHANGES),
+  review: reviewSummarySchema,
+  /** Oldest first. Poll while the run of one is queued or running. */
+  revisions: z.array(revisionSchema),
   /** Null until the agent has made one. It stays visible while the agent makes the next one. */
   plan: planSchema.nullable(),
 });
@@ -129,8 +167,7 @@ export const campaignListSchema = z.object({
       /** Why the newest run is paused or failed. */
       error: agentRunErrorSchema.nullable(),
       itemCount: z.int().nonnegative(),
-      /** How many finished designs did not pass their **Brand check**. */
-      failedChecks: z.int().nonnegative(),
+      review: reviewSummarySchema,
       period: planSchema.shape.period,
       updatedAt: z.date(),
     }),

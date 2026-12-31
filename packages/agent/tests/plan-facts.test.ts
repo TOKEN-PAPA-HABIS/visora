@@ -11,6 +11,7 @@ test.each([
   ["25K per porsi", [25_000]],
   ["IDR 25,000", [25_000]],
   ["Dipercaya 10.000 pelanggan", [10_000]],
+  ["Cuma 15000 saja, sejak 2019, WA 0812345678", [15_000]],
   ["Promo 12.12, beli 2 gratis 1, 10 kopi, jam 18.30", []],
   ["Diskon 20% buat 3 hari", []],
 ])("the amounts in %p", (text, amounts) => {

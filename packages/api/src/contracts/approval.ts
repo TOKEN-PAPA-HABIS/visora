@@ -7,7 +7,8 @@ export const changeNoteSchema = z.string().trim().min(3).max(500);
 
 /**
  * Only a **Plan** can be rejected here, and the note tells the agent what to change. A user rejects a
- * **Brand kit** with `brandKit.reread`. **Asset** approvals come with their own feature.
+ * **Brand kit** with `brandKit.reread`, and decides on an **Asset** with `asset.approve` and
+ * `asset.revise`.
  */
 export const approvalDecisionSchema = z.discriminatedUnion("decision", [
   z.object({ approvalId, decision: z.literal("approved") }),

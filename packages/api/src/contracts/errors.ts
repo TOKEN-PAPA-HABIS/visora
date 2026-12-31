@@ -55,6 +55,11 @@ export const errors = {
   APPROVAL_NOT_FOUND: { status: 404, message: "No such approval in this brand" },
   ALREADY_DECIDED: { status: 409, message: "This approval already has a decision" },
 
+  ASSET_NOT_FOUND: { status: 404, message: "No such design in this campaign" },
+  ASSET_CHANGED: { status: 409, message: "The design is no longer what the user saw" },
+  BRAND_CHECK_FAILED: { status: 409, message: "A design that failed its check cannot be approved" },
+  REVISION_LIMIT: { status: 429, message: "No revisions left for this design" },
+
   RUN_NOT_FOUND: { status: 404, message: "No such agent run in this brand" },
   RUN_NOT_PAUSED: { status: 409, message: "Only a paused run can be resumed" },
 } as const satisfies ErrorMap;

@@ -38,6 +38,12 @@ export const planStepResultSchema = z.discriminatedUnion("type", [
     /** After a change request: one sentence from the agent about what it changed. */
     reply: z.string().nullable(),
   }),
+  /** The new version of a design after a note from the user. */
+  z.object({
+    type: z.literal("revision"),
+    /** One sentence from the agent about what it changed. */
+    reply: z.string(),
+  }),
   /** The **Brand check** of one design. After `passed: false` the agent may correct it. */
   z.object({ type: z.literal("brand_check"), passed: z.boolean() }),
 ]);

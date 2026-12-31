@@ -37,6 +37,18 @@ export const planSummarySchema = z.object({
 });
 export type PlanSummary = z.infer<typeof planSummarySchema>;
 
+/** How often a user can send one design back for a **Revision**. */
+export const MAX_REVISIONS = 2;
+
+/** What a user can pick instead of writing a note, or beside it. */
+export const revisionReasons = [
+  "too_dark",
+  "too_much_text",
+  "product_unclear",
+  "wrong_price",
+] as const;
+export const revisionReasonSchema = z.enum(revisionReasons);
+
 /** How often the agent corrects one design that failed its **Brand check**. */
 export const MAX_AUTO_FIXES = 2;
 

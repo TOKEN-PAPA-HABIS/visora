@@ -75,6 +75,12 @@ export const backgroundMadeSchema = z.object({
   photoId: z.uuid().nullable(),
 });
 
+/** What the panel needs from the output of `render_template` in a **Revision**. */
+export const revisedSchema = z.object({
+  /** What the agent changed, in its own words. */
+  reply: z.string(),
+});
+
 /** What the panel needs from the output of `run_brand_qc`. */
 export const brandCheckedSchema = z.object({ passed: z.boolean() });
 

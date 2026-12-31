@@ -1,5 +1,5 @@
 import type { PlanStep } from "@visora/api/contracts/agent-run";
-import type { Campaign } from "@visora/api/contracts/campaign";
+import type { Campaign, Revision } from "@visora/api/contracts/campaign";
 
 /** `corrected`: the agent made a mistake here and solved it alone, so it is no error to the user. */
 export type LineStatus = "done" | "active" | "waiting" | "corrected" | "paused" | "failed";
@@ -21,7 +21,11 @@ export type Line = {
     | "designs"
     | "checks"
     | "fixes"
-    | "checkFailed";
+    | "checkFailed"
+    | "note"
+    | "newBackground"
+    | "revise"
+    | "recheck";
   /** What the step found: a version or a number of things. */
   value?: number;
 };
@@ -80,9 +84,16 @@ function toLines(steps: PlanStep[], first: boolean) {
   return lines;
 }
 
-/** The finished designs that did not pass the **Brand check**. */
-export const countFailedChecks = (plan: Campaign["plan"]) =>
-  plan?.items.filter(({ design }) => design?.check?.passed === false).length ?? 0;
+/** The step at `current` has `status`; the ones before it are done, and those after it wait. */
+function toProgress(parts: Omit<Line, "status">[], current: Line["key"], status: LineStatus) {
+  const at = parts.findIndex(({ key }) => key === current);
+  return parts.map((part, index): Line => ({
+    ...part,
+    status: index === at || status === "done" ? status : index < at ? "done" : "waiting",
+  }));
+}
+
+const didNotPass = ({ result }: PlanStep) => result?.type === "brand_check" && !result.passed;
 
 /** The work after the approval. `status` belongs to the part the agent is at. */
 function toDesignLines({ steps, plan, planApprovedAt }: Campaign, status: LineStatus): Line[] {
@@ -94,17 +105,17 @@ function toDesignLines({ steps, plan, planApprovedAt }: Campaign, status: LineSt
     !backgrounds.some((step) => step.status === "running") &&
     backgrounds.at(-1)?.status !== "error";
   const checks = now.filter(({ tool }) => tool === "run_brand_qc");
-  const correcting = checks.some(({ result }) => result?.type === "brand_check" && !result.passed);
+  const correcting = checks.some(didNotPass);
 
-  const parts: Line[] = [
-    { key: "backgrounds", status, text: "backgrounds", value: plan?.items.length },
-    { key: "designs", status, text: "designs" },
+  const parts: Omit<Line, "status">[] = [
+    { key: "backgrounds", text: "backgrounds", value: plan?.items.length },
+    { key: "designs", text: "designs" },
   ];
   // The designs of an older campaign were never checked.
   const checked = plan?.items.some(({ design }) => design?.check);
-  if (status !== "done" || checked) parts.push({ key: "checks", status, text: "checks" });
+  if (status !== "done" || checked) parts.push({ key: "checks", text: "checks" });
   // From here on, new backgrounds, designs and checks belong to the correction.
-  if (correcting) parts.push({ key: "fixes", status, text: "fixes" });
+  if (correcting) parts.push({ key: "fixes", text: "fixes" });
 
   const current = correcting
     ? "fixes"
@@ -113,14 +124,7 @@ function toDesignLines({ steps, plan, planApprovedAt }: Campaign, status: LineSt
       : composing
         ? "designs"
         : "backgrounds";
-  const at = parts.findIndex(({ key }) => key === current);
-  const lines: Line[] = parts.map((line, index) =>
-    index === at || status === "done" ? line : { ...line, status: index < at ? "done" : "waiting" },
-  );
-  const failedChecks = countFailedChecks(plan);
-  if (status === "done" && failedChecks > 0) {
-    lines.push({ key: "checkFailed", status: "failed", text: "checkFailed", value: failedChecks });
-  }
+  const lines = toProgress(parts, current, status);
   return [{ key: "approval", status: "done", text: "approved" }, ...lines];
 }
 
@@ -186,4 +190,45 @@ export function toRounds(campaign: Campaign): Round[] {
     const last = index === requests.length - 1;
     return last ? { ...round, lines: withEnding(campaign, round, first) } : round;
   });
+}
+
+/** What the agent does for one design that the user sent back. */
+export function toRevisionLines({ run, steps }: Revision): Line[] {
+  const of = (tool: PlanStep["tool"]) => steps.filter((step) => step.tool === tool);
+  const checks = of("run_brand_qc");
+  const correcting = checks.some(didNotPass);
+  const status =
+    run.status === "done" || run.status === "paused" || run.status === "failed"
+      ? run.status
+      : "active";
+
+  const parts: Omit<Line, "status">[] = [{ key: "note", text: "note" }];
+  // Only when the note was about it.
+  const newBackground = of("generate_background").length > 0;
+  if (newBackground) {
+    parts.push({ key: "background", text: "newBackground" });
+  }
+  parts.push({ key: "revise", text: "revise" }, { key: "check", text: "recheck" });
+  if (correcting) parts.push({ key: "fixes", text: "fixes" });
+
+  const current = correcting
+    ? "fixes"
+    : checks.length > 0
+      ? "check"
+      : of("render_template").length > 0
+        ? "revise"
+        : newBackground
+          ? "background"
+          : "note";
+  const lines = toProgress(parts, current, status);
+  if (status === "done" && checks.length > 0 && didNotPass(checks.at(-1)!)) {
+    lines.push({ key: "checkFailed", status: "failed", text: "checkFailed", value: 1 });
+  }
+  return lines;
+}
+
+/** The agent's own sentence about what it changed. */
+export function toRevisionReply({ steps }: Revision) {
+  const result = steps.findLast((step) => step.result?.type === "revision")?.result;
+  return result?.type === "revision" ? result.reply : null;
 }

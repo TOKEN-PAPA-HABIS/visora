@@ -2,6 +2,7 @@ import type { AgentRunProgress, PlanStep } from "./contracts/agent-run";
 import {
   type Campaign,
   MAX_PLAN_CHANGES,
+  MAX_REVISIONS,
   type Plan,
   type PlanItem,
   type PlanItemInput,
@@ -49,6 +50,8 @@ const products = [
   photoUrl: `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 80 100" width="800" height="1000"><path d="M18 20h44l-6 72H24z" fill="${color}"/><path d="M18 20h44l-1 12H19z" fill="#fff" opacity=".7"/></svg>`)}`,
 }));
 
+const noDesign = { design: null, review: null, revisionsLeft: MAX_REVISIONS };
+
 function items(dated: boolean): PlanItem[] {
   const cta = "Pesan sekarang";
   return [
@@ -62,7 +65,7 @@ function items(dated: boolean): PlanItem[] {
       caption: "Yang ditunggu akhirnya datang. Ajak teman kamu ke Kopi Senja ☕",
       publishAt: dated ? at(3, 9) : null,
       product: products[0]!,
-      design: null,
+      ...noDesign,
     },
     {
       id: uuid(411),
@@ -72,7 +75,7 @@ function items(dated: boolean): PlanItem[] {
       caption: null,
       publishAt: dated ? at(4, 19) : null,
       product: products[0]!,
-      design: null,
+      ...noDesign,
     },
     {
       id: uuid(412),
@@ -82,7 +85,7 @@ function items(dated: boolean): PlanItem[] {
       caption: null,
       publishAt: null,
       product: null,
-      design: null,
+      ...noDesign,
     },
     {
       id: uuid(413),
@@ -92,7 +95,7 @@ function items(dated: boolean): PlanItem[] {
       caption: null,
       publishAt: null,
       product: products[1]!,
-      design: null,
+      ...noDesign,
     },
   ];
 }
@@ -169,6 +172,8 @@ export function campaign(name: CampaignState): Campaign {
     id: CAMPAIGN_ID,
     goal: "Promo diskon 20% untuk semua kopi susu, 3 hari mulai akhir pekan",
     contentLanguage: "id" as const,
+    review: { total: 4, approved: 0, failedChecks: 0, revising: 0, stoppedRevisions: 0 },
+    revisions: [],
   };
   const review = (proposed: Plan) => ({
     ...base,
