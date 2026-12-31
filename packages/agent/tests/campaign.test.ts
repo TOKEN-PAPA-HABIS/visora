@@ -14,7 +14,7 @@ import { and, eq } from "drizzle-orm";
 import sharp from "sharp";
 
 import { createBackgrounds } from "../src/background";
-import { type ImageProvider, createImageProvider } from "../src/image-provider";
+import { type ImageProvider, createImageProviders } from "../src/image-provider";
 import {
   type RunDefinition,
   createAgent,
@@ -28,7 +28,7 @@ let db: Database;
 let campaignRun: RunDefinition;
 let revisionRun: RunDefinition;
 const storage = createMemoryStorage();
-const stub = createImageProvider({ IMAGE_PROVIDER: "stub", IMAGE_MODEL: "" });
+const { provider: stub } = createImageProviders({ IMAGE_PROVIDER: "stub", IMAGE_MODEL: "" });
 /** A test can put another one in its place. */
 let provider: ImageProvider;
 /** What the model that checks designs finds in the texts of one, or the error of its provider. */
