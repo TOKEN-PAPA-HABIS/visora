@@ -7,7 +7,7 @@ import type { Storage } from "@visora/storage";
 import { and, eq, isNull } from "drizzle-orm";
 
 import type { BrandCheck } from "./brand-check";
-import { brandOf, findCampaign, knownAmounts, newRender, openImages } from "./designs";
+import { findCampaign, newRender, toCheckInput } from "./designs";
 import { describeError } from "./provider-error";
 
 type EditDeps = {
@@ -41,27 +41,19 @@ export function createEdits({ db, storage, checkBrand, log = console }: EditDeps
     const item = current?.assets.find(({ id }) => id === assetId);
     if (!current || !item) throw new Error("The plan of this design is not approved");
 
-    const { design: brand, logoFiles } = brandOf(current);
-    const readImage = await openImages({ db, storage }, doc, logoFiles);
-    const png = await renderPng(doc, { brand, readImage });
-    const { report, passed, score } = await checkBrand({
-      doc,
-      brand,
-      readImage,
-      names: [current.brand.name, ...(item.product ? [item.product.name] : [])],
-      amounts: knownAmounts(current, item),
-      signal,
-    });
+    const input = await toCheckInput({ db, storage }, current, item, doc);
+    const png = await renderPng(doc, input);
+    const { report, passed, score } = await checkBrand({ ...input, signal });
     signal.throwIfAborted();
 
     // The user approves their own texts by writing them, so no longer the ones of the plan.
     const before = item.versions.find(({ id }) => id === item.currentVersionId);
     const { copy } = doc.content;
-    const approved = { ...item.copy };
+    const sellerCopy = { ...item.copy };
     for (const slot of textSlots) {
       if (copy[slot] === before?.designDoc.content.copy[slot]) continue;
-      if (copy[slot]) approved[slot] = copy[slot];
-      else delete approved[slot];
+      if (copy[slot]) sellerCopy[slot] = copy[slot];
+      else delete sellerCopy[slot];
     }
 
     const render = newRender(current.brand.id, png, doc);
@@ -78,7 +70,7 @@ export function createEdits({ db, storage, checkBrand, log = console }: EditDeps
         const status = passed ? "ready" : "qc_failed";
         await tx
           .update(asset)
-          .set({ copy: approved, currentVersionId: versionId, status })
+          .set({ copy: sellerCopy, currentVersionId: versionId, status })
           .where(eq(asset.id, assetId));
       });
     } catch (error) {

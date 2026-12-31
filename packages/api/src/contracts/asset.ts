@@ -67,7 +67,7 @@ export const editDesignSchema = seenDesignSchema.extend({
 });
 
 /** How the **Brand check** of an edit is going. Poll while it is `checking`. */
-export const designEditSchema = z.discriminatedUnion("status", [
+export const editStatusSchema = z.discriminatedUnion("status", [
   z.object({ status: z.literal("checking") }),
   /** The check could not run, so the design is what it was before the edit. */
   z.object({ status: z.literal("failed") }),

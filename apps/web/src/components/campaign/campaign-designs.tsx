@@ -28,7 +28,7 @@ export function CampaignDesigns({ campaign }: { campaign: Campaign }) {
   // Here, because the bar and the banner take turns while a ZIP is on its way.
   const download = useZipDownload();
   const [editing, setEditing] = useState<string | null>(null);
-  const edited = plan?.items.find((item) => item.id === editing);
+  const editedItem = plan?.items.find((item) => item.id === editing);
   const stopped = state === "paused" || state === "failed" ? state : "making";
 
   return (
@@ -58,13 +58,12 @@ export function CampaignDesigns({ campaign }: { campaign: Campaign }) {
         </ul>
       </div>
       {/* Not in the card, which has nothing to edit while the change is being checked. */}
-      {edited && (
+      {editedItem && (
         <DesignEditor
-          key={edited.id}
+          key={editedItem.id}
           campaignId={id}
-          item={edited}
-          // The answer to an earlier edit does not close the editor of another design.
-          onClose={() => setEditing((current) => (current === edited.id ? null : current))}
+          item={editedItem}
+          onClose={() => setEditing(null)}
         />
       )}
       {state === "designs_ready" && !isAllApproved(review) && (

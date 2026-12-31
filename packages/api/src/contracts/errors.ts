@@ -59,6 +59,7 @@ export const errors = {
   ASSET_CHANGED: { status: 409, message: "The design is no longer what the user saw" },
   BRAND_CHECK_FAILED: { status: 409, message: "A design that failed its check cannot be approved" },
   REVISION_LIMIT: { status: 429, message: "No revisions left for this design" },
+  TEXT_TOO_LONG: { status: 400, message: "A text does not fit on the design" },
   ASSET_NOT_APPROVED: { status: 409, message: "Only an approved design can be downloaded" },
 
   EXPORT_NOT_FOUND: { status: 404, message: "No such export in this brand" },

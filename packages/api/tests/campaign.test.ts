@@ -895,9 +895,13 @@ test("an edit waits for its check, and then needs an approval again", async () =
   await addLogos(brandId);
   await client.asset.approve({ campaignId, designs });
 
+  await expect(
+    client.asset.edit({ ...mine, copy: { headline: "Diskon".repeat(33) }, colors: {} }),
+  ).rejects.toMatchObject({ code: "TEXT_TOO_LONG" });
   const { versionId } = await client.asset.edit({ ...mine, ...newTexts });
+  const edit = { ...mine, versionId };
   expect(queued).toEqual([versionId]);
-  expect(await client.asset.edited({ versionId })).toEqual({ status: "checking" });
+  expect(await client.asset.editStatus(edit)).toEqual({ status: "checking" });
   expect(await get()).toMatchObject({
     state: "designs_ready",
     review: { total: 2, approved: 1, checking: 1 },
@@ -914,18 +918,14 @@ test("an edit waits for its check, and then needs an approval again", async () =
   }
 
   await finishEdit(mine.assetId, versionId, true);
-  expect(await client.asset.edited({ versionId })).toEqual({
+  expect(await client.asset.editStatus(edit)).toEqual({
     status: "saved",
     check: { passed: true, score: 90, problems: [] },
   });
-  const edited = await db.query.assetVersion.findFirst({ where: { id: versionId } });
-  expect(edited).toMatchObject({
-    version: 2,
-    reason: "edit",
-    designDoc: { layoutKey: "feed-text", content: newTexts },
-  });
-  // The texts that are left out are gone, and the lines are made again.
-  expect(edited!.designDoc.layers).toContainEqual(
+  const { doc, ...design } = await client.asset.design(mine);
+  expect(design.versionId).toBe(versionId);
+  expect(doc).toMatchObject({ layoutKey: "feed-text", content: newTexts });
+  expect(doc.layers).toContainEqual(
     expect.objectContaining({ type: "text", slot: "headline", color: "accent" }),
   );
   const after = await get();
@@ -939,7 +939,7 @@ test("an edit waits for its check, and then needs an approval again", async () =
   await expect(stranger.asset.edit({ ...other, ...newTexts })).rejects.toMatchObject({
     code: "CAMPAIGN_NOT_FOUND",
   });
-  expect(await stranger.asset.edited({ versionId })).toEqual({ status: "failed" });
+  await expect(stranger.asset.editStatus(edit)).rejects.toMatchObject({ code: "ASSET_NOT_FOUND" });
 });
 
 test("an edit that could not be checked leaves the design and its approval as they were", async () => {
@@ -947,9 +947,13 @@ test("an edit that could not be checked leaves the design and its approval as th
   await addLogos(brandId);
   await client.asset.approve({ campaignId, designs });
   const { versionId } = await client.asset.edit({ ...designs[0]!, ...newTexts });
+  const edit = { ...designs[0]!, versionId };
+  const notApproved = { code: "ASSET_NOT_APPROVED" };
+  await expect(client.export.png(designs[0]!)).rejects.toMatchObject(notApproved);
+  await expect(client.export.zip({ campaignId })).rejects.toMatchObject(notApproved);
   // The worker gave up.
   await db.delete(assetVersion).where(eq(assetVersion.id, versionId));
-  expect(await client.asset.edited({ versionId })).toEqual({ status: "failed" });
+  expect(await client.asset.editStatus(edit)).toEqual({ status: "failed" });
   expect(await get()).toMatchObject({
     review: { approved: 1 },
     plan: { items: [{ review: "approved", design: { versionId: designs[0]!.versionId } }] },

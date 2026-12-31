@@ -10,6 +10,7 @@ import {
   type PaletteRole,
   type TextLayer,
   type TextSlot,
+  assetCopySchema,
   createDesign,
   paletteRoles,
   textSlots,
@@ -29,7 +30,7 @@ import {
 import { Field, FieldDescription, FieldError, FieldLabel } from "@visora/ui/components/field";
 import { Spinner } from "@visora/ui/components/spinner";
 import { Textarea } from "@visora/ui/components/textarea";
-import { CircleAlertIcon, SparkleIcon, TriangleAlertIcon } from "lucide-react";
+import { CircleAlertIcon, RefreshCwIcon, TriangleAlertIcon } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useEffect, useMemo, useState } from "react";
 import { z } from "zod";
@@ -45,10 +46,17 @@ import { useDesignName } from "./use-design-name";
 import { useProblemText } from "./use-problem-text";
 import { useReloadCampaign } from "./use-reload-campaign";
 
-/** As `assetCopySchema` allows. */
-const MAX_LENGTH: Record<TextSlot, number> = { headline: 200, subline: 300, cta: 60 };
+const { headline, subline, cta } = assetCopySchema.shape;
+const MAX_LENGTH: Record<TextSlot, number | undefined> = {
+  headline: headline.maxLength ?? undefined,
+  subline: subline.unwrap().maxLength ?? undefined,
+  cta: cta.unwrap().maxLength ?? undefined,
+};
 
 const PROBLEMS = "editor-problems";
+
+/** The worker gave up, so the design is what it was before the edit. */
+class NotChecked extends Error {}
 
 type Colors = NonNullable<DesignContent["colors"]>;
 type Values = Record<TextSlot, string> & { colors: Colors };
@@ -60,16 +68,12 @@ const toValues = ({ copy, colors = {} }: DesignContent): Values => ({
   colors,
 });
 
-/** What to save. The order of the keys is always the same, so that two edits can be compared. */
 function toEdit({ headline, subline, cta, colors }: Values) {
   const copy: DesignContent["copy"] = { headline: headline.trim() };
   if (subline.trim()) copy.subline = subline.trim();
   if (cta.trim()) copy.cta = cta.trim();
-  const chosen = textSlots.flatMap((slot) => (colors[slot] ? [[slot, colors[slot]]] : []));
-  return { copy, colors: Object.fromEntries(chosen) as Colors };
+  return { copy, colors };
 }
-
-const isSame = (a: Values, b: Values) => JSON.stringify(toEdit(a)) === JSON.stringify(toEdit(b));
 
 const textOf = (doc: DesignDoc, slot: TextSlot) =>
   doc.layers.find((layer): layer is TextLayer => layer.type === "text" && layer.slot === slot);
@@ -163,8 +167,17 @@ function EditorForm({
   const tDesigns = useTranslations("campaign.designs");
   const problemText = useProblemText();
   const reload = useReloadCampaign();
+  const draw = (values: Values) =>
+    createDesign({
+      layoutKey: doc.layoutKey,
+      content: { ...doc.content, ...toEdit(values) },
+      brand,
+    });
   /** The version the user edits. It moves on when a saved edit did not pass its check. */
-  const [saved, setSaved] = useState({ versionId, values: toValues(doc.content), check });
+  const [saved, setSaved] = useState(() => {
+    const values = toValues(doc.content);
+    return { versionId, values, design: draw(values), check };
+  });
   const savedAgain = saved.versionId !== versionId;
   useEffect(() => {
     if (savedAgain) document.getElementById(PROBLEMS)?.focus();
@@ -178,19 +191,14 @@ function EditorForm({
       void reload.onSuccess();
       const result = await poll(async () => {
         // The edit is on its way, so a short break in the connection does not matter.
-        const answer = await client.asset.edited(edit).catch(() => null);
+        const answer = await client.asset.editStatus({ ...input, ...edit }).catch(() => null);
         return answer?.status === "checking" ? null : answer;
       });
-      if (result.status !== "saved") throw new Error("The edit could not be checked");
-      return { ...edit, values, check: result.check };
+      if (result?.status === "failed") throw new NotChecked();
+      // Without a check it still runs after two minutes.
+      return { ...edit, values, design: draw(values), check: result?.check ?? null };
     },
-    onError: reload.onError,
-    onSuccess: async (result) => {
-      await reload.onSuccess();
-      if (result.check.passed) return onClose();
-      setSaved(result);
-      onDirtyChange(false);
-    },
+    ...reload,
   });
 
   const form = useForm({
@@ -204,29 +212,29 @@ function EditorForm({
         colors: z.custom<Colors>(),
       }),
     },
-    listeners: {
-      onChange: ({ formApi }) => onDirtyChange(!isSame(formApi.state.values, saved.values)),
-    },
     onSubmit: async ({ value }) => {
-      const long = textSlots.find((slot) => textOf(edited, slot)?.fits === false);
+      const long = textSlots.find((slot) => textOf(preview, slot)?.fits === false);
       if (long) return document.getElementById(long)?.focus();
       // An error shows through `save.error`.
-      await save.mutateAsync(value).catch(() => {});
+      await save
+        .mutateAsync(value, {
+          // Not called once this editor is closed, so it cannot close the next one.
+          onSuccess: (result) => {
+            // The card of the design shows a check that still runs.
+            if (!result.check || result.check.passed) onClose();
+            else setSaved(result);
+          },
+        })
+        .catch(() => {});
     },
     onSubmitInvalid: ({ formApi }) => focusFirstError(formApi.state.fieldMeta),
   });
   const values = useStore(form.store, (state) => state.values);
-  const edited = useMemo(
-    () =>
-      createDesign({
-        layoutKey: doc.layoutKey,
-        content: { ...doc.content, ...toEdit(values) },
-        brand,
-      }),
-    [doc, brand, values],
-  );
-  const dirty = !isSame(values, saved.values);
-  const problem = problemText(save.error, t("failed"));
+  const preview = draw(values);
+  // Compares what is drawn: choosing the colour a text already has changes nothing.
+  const dirty = JSON.stringify(preview.layers) !== JSON.stringify(saved.design.layers);
+  useEffect(() => onDirtyChange(dirty), [dirty, onDirtyChange]);
+  const problem = save.error instanceof NotChecked ? t("failed") : problemText(save.error);
 
   return (
     <form
@@ -238,7 +246,7 @@ function EditorForm({
       }}
     >
       <div className="flex flex-col gap-4 lg:flex-row lg:gap-6">
-        <Preview doc={edited} brand={brand} images={images} title={title} />
+        <Preview doc={preview} brand={brand} images={images} title={title} />
         <div className="flex flex-col gap-4 lg:w-75 lg:shrink-0">
           {problem && (
             <Alert variant="danger">
@@ -256,7 +264,7 @@ function EditorForm({
             </Alert>
           )}
           {textSlots.map((slot) => {
-            const layer = textOf(edited, slot);
+            const layer = textOf(preview, slot);
             const label = tDesigns(`slots.${slot}`);
             const messageId = `${slot}-message`;
             return (
@@ -317,7 +325,7 @@ function EditorForm({
             );
           })}
           <div className="flex gap-2 rounded-md border p-3">
-            <SparkleIcon aria-hidden className="mt-0.5 size-3.5 shrink-0 text-muted-foreground" />
+            <RefreshCwIcon aria-hidden className="mt-0.5 size-3.5 shrink-0 text-muted-foreground" />
             <div className="flex flex-col gap-0.5">
               <p className="font-medium">{t("recheck.title")}</p>
               <p className="text-muted-foreground">
@@ -332,7 +340,8 @@ function EditorForm({
           {save.isPending && t("checking")}
         </p>
         <DialogClose render={<Button type="button" variant="outline" />}>
-          {t(dirty ? "cancel" : "close")}
+          {/* Closing does not stop an edit that is on its way. */}
+          {t(dirty && !save.isPending ? "cancel" : "close")}
         </DialogClose>
         <Button
           type="submit"

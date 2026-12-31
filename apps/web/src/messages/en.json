@@ -696,7 +696,7 @@
         "tooLong": "Too long for this design. Try fewer words.",
         "problems": "This design did not pass its check",
         "recheck": {
-          "title": "Checked again by itself",
+          "title": "Checked again automatically",
           "text": "Once you save, the design is checked again: readability, spelling and prices.",
           "approved": "You approved this design. Once you save a change, it is checked again and needs your approval again."
         },

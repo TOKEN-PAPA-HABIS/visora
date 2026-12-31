@@ -46,6 +46,9 @@ import { findBrand } from "./brand";
 export type Transaction = Parameters<Parameters<Database["transaction"]>[0]>[0];
 type SignedIn = Context & { session: Session };
 
+/** An edit by the user that still waits for its **Brand check**. */
+export const pendingEdit = { reason: "edit", qcPassed: { isNull: true } } as const;
+
 /** The newest run and the open **Approval** decide the state; a campaign always has a run. */
 const withProgress = {
   agentRuns: {
@@ -65,7 +68,7 @@ const withProgress = {
         columns: { status: true },
       },
       versions: {
-        where: { reason: "edit", qcPassed: { isNull: true } },
+        where: pendingEdit,
         columns: { reason: true, qcPassed: true },
       },
     },

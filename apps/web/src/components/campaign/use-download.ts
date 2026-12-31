@@ -26,7 +26,7 @@ export function useZipDownload() {
         const answer = await client.export.get(input);
         return answer.status === "queued" ? null : answer;
       });
-      if (made.status !== "ready") throw new Error("The ZIP was not made");
+      if (made?.status !== "ready") throw new Error("The ZIP was not made");
       return made;
     },
     ...useReloadOnError(),

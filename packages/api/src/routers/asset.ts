@@ -9,15 +9,15 @@ import type { Context } from "../context";
 import {
   approveDesignsSchema,
   assetInputSchema,
-  designEditSchema,
   editDesignSchema,
+  editStatusSchema,
   editableDesignSchema,
   reviseDesignSchema,
 } from "../contracts/asset";
 import { MAX_REVISIONS } from "../contracts/campaign";
 import { pickErrors } from "../contracts/errors";
 import { protectedProcedure } from "../index";
-import { type Transaction, isWorking, lockCampaign, toCheck } from "./campaign";
+import { type Transaction, isWorking, lockCampaign, pendingEdit, toCheck } from "./campaign";
 
 const reviewing = protectedProcedure.errors(
   pickErrors("CAMPAIGN_NOT_FOUND", "ASSET_NOT_FOUND", "ASSET_CHANGED"),
@@ -53,11 +53,11 @@ async function changeAssets<Result>(
       const run = await latestRevision(tx, id);
       if (run && isWorking(run)) throw errors.ASSET_CHANGED();
     }
-    const edited = await tx.query.assetVersion.findFirst({
-      where: { assetId: { in: ids }, reason: "edit", qcPassed: { isNull: true } },
+    const edit = await tx.query.assetVersion.findFirst({
+      where: { assetId: { in: ids }, ...pendingEdit },
       columns: { id: true },
     });
-    if (edited) throw errors.ASSET_CHANGED();
+    if (edit) throw errors.ASSET_CHANGED();
     const result = await change(tx, assets, current);
     await tx.update(campaign).set({ updatedAt: new Date() }).where(eq(campaign.id, campaignId));
     return result;
@@ -248,9 +248,10 @@ export const assetRouter = {
 
   /**
    * Saves the texts and text colours the user chose, as a new version. The design changes once the
-   * **Brand check** has looked at it, and then needs an **Approval** again. `asset.edited` says when.
+   * **Brand check** has looked at it, and then needs an **Approval** again. `asset.editStatus` says when.
    */
   edit: reviewing
+    .errors(pickErrors("TEXT_TOO_LONG"))
     .input(editDesignSchema)
     .output(z.object({ versionId: z.uuid() }))
     .handler(async ({ input, context, errors }) => {
@@ -264,6 +265,9 @@ export const assetRouter = {
           content: { ...before.content, copy, colors },
           brand: toDesignBrand(await findKit(tx, owner.brandKitId)),
         });
+        if (designDoc.layers.some((layer) => layer.type === "text" && !layer.fits)) {
+          throw errors.TEXT_TOO_LONG();
+        }
         const [created] = await tx
           .insert(assetVersion)
           .values({ assetId, version: version + 1, reason: "edit", designDoc })
@@ -274,16 +278,21 @@ export const assetRouter = {
     }),
 
   /** How the check of an edit is going. An edit that could not be checked no longer exists. */
-  edited: protectedProcedure
-    .input(z.object({ versionId: z.uuid() }))
-    .output(designEditSchema)
-    .handler(async ({ input: { versionId }, context: { db, session } }) => {
-      const version = await db.query.assetVersion.findFirst({
+  editStatus: protectedProcedure
+    .errors(pickErrors("ASSET_NOT_FOUND"))
+    .input(assetInputSchema.extend({ versionId: z.uuid() }))
+    .output(editStatusSchema)
+    .handler(async ({ input: { campaignId, assetId, versionId }, context, errors }) => {
+      const { db, session } = context;
+      const found = await db.query.asset.findFirst({
         where: {
-          id: versionId,
-          asset: { campaign: { brand: { ownerUserId: session.user.id } } },
+          id: assetId,
+          campaign: { id: campaignId, brand: { ownerUserId: session.user.id } },
         },
+        with: { versions: { where: { id: versionId, reason: "edit" } } },
       });
+      if (!found) throw errors.ASSET_NOT_FOUND();
+      const [version] = found.versions;
       if (!version) return { status: "failed" };
       const check = toCheck(version);
       return check ? { status: "saved", check } : { status: "checking" };

@@ -6,11 +6,14 @@ import { assetInputSchema } from "../contracts/asset";
 import { pickErrors } from "../contracts/errors";
 import { exportSchema } from "../contracts/export";
 import { protectedProcedure } from "../index";
-import { lockCampaign } from "./campaign";
+import { lockCampaign, pendingEdit } from "./campaign";
 
 const exportInput = z.object({ exportId: z.uuid() });
 
-/** Files the user downloads. Only approved designs, and always the version that was approved. */
+/**
+ * Files the user downloads. Only approved designs, and always the version that was approved. A design
+ * whose edit is being checked is about to lose its **Approval**, so it does not count.
+ */
 export const exportRouter = {
   /** One design. Its PNG is already there, so the link comes right away. */
   png: protectedProcedure
@@ -24,11 +27,17 @@ export const exportRouter = {
           id: assetId,
           campaign: { id: campaignId, brand: { ownerUserId: session.user.id } },
         },
-        with: { campaign: { with: { brand: true } }, currentVersion: { with: { render: true } } },
+        with: {
+          campaign: { with: { brand: true } },
+          currentVersion: { with: { render: true } },
+          versions: { where: pendingEdit, columns: { id: true } },
+        },
       });
       if (!found) throw errors.ASSET_NOT_FOUND();
-      const { status, campaign, currentVersion } = found;
-      if (status !== "approved" || !currentVersion?.render) throw errors.ASSET_NOT_APPROVED();
+      const { status, campaign, currentVersion, versions } = found;
+      if (status !== "approved" || !currentVersion?.render || versions.length > 0) {
+        throw errors.ASSET_NOT_APPROVED();
+      }
 
       await db.transaction(async (tx) => {
         const [created] = await tx
@@ -54,7 +63,12 @@ export const exportRouter = {
         const current = await lockCampaign(tx, session, campaignId);
         if (!current) throw errors.CAMPAIGN_NOT_FOUND();
         const approved = await tx.query.asset.findMany({
-          where: { campaignId, status: "approved", currentVersionId: { isNotNull: true } },
+          where: {
+            campaignId,
+            status: "approved",
+            currentVersionId: { isNotNull: true },
+            NOT: { versions: pendingEdit },
+          },
           columns: { currentVersionId: true },
         });
         if (approved.length === 0) throw errors.ASSET_NOT_APPROVED();

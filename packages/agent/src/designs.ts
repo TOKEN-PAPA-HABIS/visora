@@ -250,7 +250,7 @@ function layoutsOf(item: Item) {
   );
 }
 
-export function brandOf({ brandKit }: Campaign) {
+function brandOf({ brandKit }: Campaign) {
   const design = toDesignBrand(brandKit);
   const logoFiles = {
     dark: brandKit.logoOnDark!.storageKey,
@@ -276,7 +276,11 @@ function sellerWroteFor(current: Campaign, item: Item) {
   // The agent may repeat it in another item, as `plan_campaign` allows.
   const own = current.assets
     .filter(({ changedByUser }) => changedByUser)
-    .flatMap(({ copy, caption }) => [...Object.values(copy), caption ?? ""]);
+    .flatMap(({ copy, caption, versions }) => {
+      // An edit of the design replaces the text of the plan, but the seller did write it.
+      const first = versions[0] ? Object.values(versions[0].designDoc.content.copy) : [];
+      return [...Object.values(copy), ...first, caption ?? ""];
+    });
   return [
     ...sellerWrote(current),
     ...own,
@@ -286,7 +290,7 @@ function sellerWroteFor(current: Campaign, item: Item) {
 }
 
 /** The amounts the texts of this item may name. Null when nobody knows the price. */
-export function knownAmounts(current: Campaign, item: Item) {
+function knownAmounts(current: Campaign, item: Item) {
   const price = item.product?.priceIdr ?? null;
   if (price === null) return null;
   return [
@@ -327,7 +331,7 @@ export const newRender = (brandId: string, png: Uint8Array, { width, height }: D
   });
 
 /** Reads the files a saved design was made from. */
-export async function openImages(
+async function openImages(
   { db, storage }: { db: Database; storage: Storage },
   { content }: DesignDoc,
   logoFiles: ReturnType<typeof brandOf>["logoFiles"],
@@ -340,6 +344,23 @@ export async function openImages(
     const key = source.kind === "photo" ? file?.cutoutKey : file?.storageKey;
     if (!key) throw new Error(`The ${source.kind} of this design is gone`);
     return readFile(storage, key);
+  };
+}
+
+/** What the **Brand check** of a saved design needs, and also whoever draws it. */
+export async function toCheckInput(
+  files: { db: Database; storage: Storage },
+  current: Campaign,
+  item: Item,
+  doc: DesignDoc,
+) {
+  const { design: brand, logoFiles } = brandOf(current);
+  return {
+    doc,
+    brand,
+    readImage: await openImages(files, doc, logoFiles),
+    names: [current.brand.name, ...(item.product ? [item.product.name] : [])],
+    amounts: knownAmounts(current, item),
   };
 }
 
@@ -627,25 +648,20 @@ export function createDesigns({ storage, backgrounds, checkBrand }: DesignDeps) 
         if (isRejected(version)) {
           throw new Error("The seller sent this design back. Call render_template first");
         }
-        const { design: brand, logoFiles } = brandOf(current);
+        const { palette } = current.brandKit;
         // A turn that runs again after a crash.
         if (version.qcPassed !== null) {
           return toResult(
             item,
             version.qcReport?.problems ?? [],
-            fixesLeft(item.versions, brand.palette),
+            fixesLeft(item.versions, palette),
           );
         }
 
         const { signal } = context;
-        const result = await checkBrand({
-          doc: version.designDoc,
-          brand,
-          readImage: await openImages({ db: context.db, storage }, version.designDoc, logoFiles),
-          names: [current.brand.name, ...(item.product ? [item.product.name] : [])],
-          amounts: knownAmounts(current, item),
-          signal,
-        }).catch((error: unknown) => {
+        const files = { db: context.db, storage };
+        const input = await toCheckInput(files, current, item, version.designDoc);
+        const result = await checkBrand({ ...input, signal }).catch((error: unknown) => {
           signal.throwIfAborted();
           // The model cannot solve this, and a design never passes unchecked.
           if (!isQuotaError(error)) context.fail("unexpected");
@@ -655,7 +671,7 @@ export function createDesigns({ storage, backgrounds, checkBrand }: DesignDeps) 
         const { report, passed, score } = result;
         const left = fixesLeft(
           [...item.versions.slice(0, -1), { ...version, qcReport: report }],
-          brand.palette,
+          palette,
         );
         await context.db.transaction(async (tx) => {
           await lockVersion(tx, context, item, version);
