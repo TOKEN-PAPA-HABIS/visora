@@ -52,7 +52,8 @@ export type RunDefinition = {
    * before that makes the run fail. Without it, the run is done when the model stops.
    */
   isDone?(context: RunContext): Promise<boolean>;
-  approval: {
+  /** Left out for a run that never waits for the user; `request_approval` is then not offered. */
+  approval?: {
     /** Tells the model when to call `request_approval`. */
     description: string;
     /** Finds what the user should decide on. Throw when nothing is ready; the model is told why. */

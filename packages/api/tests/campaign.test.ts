@@ -265,7 +265,9 @@ test("an approved plan lets the run continue and cannot be changed", async () =>
 
 const measured = { contrast: 3.1, textSize: 40, offPalette: 2, logoContrast: 8 };
 
-type Check = Partial<Pick<typeof assetVersion.$inferInsert, "qcPassed" | "qcScore" | "qcReport">>;
+type Check = Partial<
+  Pick<typeof assetVersion.$inferInsert, "version" | "reason" | "qcPassed" | "qcScore" | "qcReport">
+>;
 
 /** What the agent leaves behind for one item, after the **Brand check** unless `status` says so. */
 async function makeDesign(
@@ -356,7 +358,9 @@ test("a design is hidden until its check is done, then it shows what is wrong an
   const finished = await client.campaign.get({ campaignId });
   expect(finished.state).toBe("designs_ready");
   const { campaigns } = await client.campaign.list();
-  expect(campaigns).toMatchObject([{ state: "designs_ready", failedChecks: 1 }]);
+  expect(campaigns).toMatchObject([
+    { state: "designs_ready", review: { total: 3, failedChecks: 1 } },
+  ]);
   expect(finished.plan!.items.map(({ design }) => design)).toMatchObject([
     { check: null, corrections: [] },
     {
@@ -546,4 +550,190 @@ test("nobody reaches another account's campaign", async () => {
   await expect(
     mine.client.campaign.removeItem({ campaignId: mine.campaignId, itemId }),
   ).rejects.toMatchObject({ code: "PLAN_ITEM_NOT_FOUND" });
+});
+
+/** A campaign whose designs are finished: one that passed for each `true`, one that failed for each `false`. */
+async function designed(...passed: boolean[]) {
+  const owner = await reviewing({ items: passed.length });
+  const { client, brandId, campaignId, approvalId, runId } = owner;
+  await client.approval.decide({ approvalId, decision: "approved" });
+  const { plan } = await client.campaign.get({ campaignId });
+  for (const [index, { id }] of plan!.items.entries()) {
+    const qcPassed = passed[index]!;
+    await makeDesign(brandId, id, { status: qcPassed ? "ready" : "qc_failed", qcPassed });
+  }
+  await db.update(agentRun).set({ status: "done" }).where(eq(agentRun.id, runId));
+  owner.queued.length = 0;
+  const get = () => client.campaign.get({ campaignId });
+  const designs = (await get()).plan!.items.map(({ id, design }) => ({
+    campaignId,
+    assetId: id,
+    versionId: design!.versionId,
+  }));
+  return { ...owner, get, designs };
+}
+const request = { note: "Latarnya terlalu ramai", reasons: ["too_dark" as const] };
+
+test("designs that passed are approved together, and an approval can be taken back", async () => {
+  const { client, campaignId, get, designs } = await designed(true, true, false);
+  const [first, second, failed] = [designs[0]!, designs[1]!, designs[2]!];
+
+  await expect(
+    client.asset.approve({ campaignId, designs: [first, failed] }),
+  ).rejects.toMatchObject({ code: "BRAND_CHECK_FAILED" });
+  expect(await get()).toMatchObject({ review: { total: 3, approved: 0, failedChecks: 1 } });
+
+  await client.asset.approve({ campaignId, designs: [first, second] });
+  expect(await get()).toMatchObject({
+    state: "designs_ready",
+    review: { approved: 2 },
+    plan: { items: [{ review: "approved" }, { review: "approved" }, { review: "open" }] },
+  });
+  const stored = await db.query.approval.findMany({
+    where: { assetVersionId: { in: [first.versionId, second.versionId] } },
+  });
+  expect(stored).toHaveLength(2);
+  expect(stored[0]).toMatchObject({ kind: "asset", decision: "approved", agentRunId: null });
+  expect(stored[0]!.decidedBy).not.toBeNull();
+
+  // An approved design is finished: the user takes the approval back first.
+  for (const change of [
+    () => client.asset.approve({ campaignId, designs: [first] }),
+    () => client.asset.revise({ ...first, request }),
+    () => client.asset.discard(first),
+  ]) {
+    await expect(change()).rejects.toMatchObject({ code: "ASSET_CHANGED" });
+  }
+  await client.asset.reopen(first);
+  expect(await get()).toMatchObject({
+    review: { approved: 1 },
+    plan: { items: [{ review: "open" }, {}, {}] },
+  });
+});
+
+test("a note queues a revision of that design only, at most twice", async () => {
+  const { client, brandId, campaignId, queued, get, designs } = await designed(true, false);
+  const failed = designs[1]!;
+  await client.asset.revise({ ...failed, request });
+
+  const revising = await get();
+  expect(revising).toMatchObject({
+    state: "designs_ready",
+    review: { total: 2, failedChecks: 0, revising: 1 },
+    plan: {
+      items: [
+        { review: "open", revisionsLeft: 2 },
+        { review: "revising", design: null, revisionsLeft: 1 },
+      ],
+    },
+    revisions: [{ itemId: failed.assetId, ...request, run: { status: "queued" }, steps: [] }],
+  });
+  const runId = revising.revisions[0]!.run.id;
+  expect(queued).toEqual([runId]);
+  expect(await db.query.agentRun.findFirst({ where: { id: runId } })).toMatchObject({
+    kind: "revision",
+    campaignId,
+    assetId: failed.assetId,
+  });
+  for (const change of [
+    () => client.asset.revise({ ...failed, request }),
+    () => client.asset.discard(failed),
+  ]) {
+    await expect(change()).rejects.toMatchObject({ code: "ASSET_CHANGED" });
+  }
+
+  // What the agent leaves behind.
+  await makeDesign(brandId, failed.assetId, { version: 2, reason: "revision", qcPassed: true });
+  await db.update(agentRun).set({ status: "done" }).where(eq(agentRun.id, runId));
+  await db.insert(agentStep).values({
+    runId,
+    seq: 1,
+    tool: "render_template",
+    toolCallId: "render",
+    status: "ok",
+    output: { itemId: failed.assetId, layout: "feed-text", reply: "Latarnya saya buat polos." },
+  });
+  const revised = await get();
+  expect(revised).toMatchObject({
+    review: { revising: 0, failedChecks: 0 },
+    revisions: [{ steps: [{ result: { type: "revision", reply: "Latarnya saya buat polos." } }] }],
+  });
+
+  // The user cannot decide about the version that is gone.
+  await expect(client.asset.approve({ campaignId, designs: [failed] })).rejects.toMatchObject({
+    code: "ASSET_CHANGED",
+  });
+  const { versionId } = revised.plan!.items[1]!.design!;
+  await client.asset.revise({
+    ...failed,
+    versionId,
+    request: { note: null, reasons: ["too_dark"] },
+  });
+  const again = (await get()).revisions;
+  expect(again).toMatchObject([
+    { note: request.note, steps: [{}] },
+    { note: null, reasons: ["too_dark"], steps: [] },
+  ]);
+  await makeDesign(brandId, failed.assetId, { version: 3, reason: "revision", qcPassed: true });
+  const last = (await get()).plan!.items[1]!;
+  expect(last.revisionsLeft).toBe(0);
+  await expect(
+    client.asset.revise({ ...failed, versionId: last.design!.versionId, request }),
+  ).rejects.toMatchObject({ code: "REVISION_LIMIT" });
+});
+
+test("a revision that failed is tried again without counting, or its design is left out", async () => {
+  const { client, queued, get, designs } = await designed(true);
+  const design = designs[0]!;
+  await expect(client.asset.retryRevision(design)).rejects.toMatchObject({ code: "ASSET_CHANGED" });
+  await client.asset.revise({ ...design, request });
+  await expect(client.asset.retryRevision(design)).rejects.toMatchObject({ code: "ASSET_CHANGED" });
+
+  const fail = async () =>
+    db
+      .update(agentRun)
+      .set({ status: "failed", error: "image_provider" })
+      .where(eq(agentRun.assetId, design.assetId));
+  await fail();
+  expect(await get()).toMatchObject({
+    review: { revising: 0 },
+    revisions: [{ run: { status: "failed", error: "image_provider" } }],
+  });
+  await client.asset.retryRevision(design);
+  expect(queued).toHaveLength(2);
+  const retried = await get();
+  expect(retried).toMatchObject({
+    review: { revising: 1 },
+    plan: { items: [{ revisionsLeft: 1 }] },
+    revisions: [{ run: { status: "queued" } }],
+  });
+  expect(retried.revisions).toHaveLength(1);
+
+  await fail();
+  await client.asset.discard(design);
+  expect(await get()).toMatchObject({
+    state: "designs_ready",
+    review: { total: 0 },
+    plan: { items: [{ review: "discarded" }] },
+  });
+  // Nothing replaced the design the user sent back, so it is there again.
+  await client.asset.reopen(design);
+  expect(await get()).toMatchObject({
+    plan: { items: [{ review: "open", design: { versionId: design.versionId } }] },
+  });
+});
+
+test("nobody decides about another account's designs, or without saying what to change", async () => {
+  const { client, campaignId, designs } = await designed(true);
+  const other = await seller();
+  await expect(other.client.asset.approve({ campaignId, designs })).rejects.toMatchObject({
+    code: "CAMPAIGN_NOT_FOUND",
+  });
+  const mine = await designed(true);
+  await expect(
+    mine.client.asset.discard({ ...designs[0]!, campaignId: mine.campaignId }),
+  ).rejects.toMatchObject({ code: "ASSET_NOT_FOUND" });
+  await expect(
+    client.asset.revise({ ...designs[0]!, request: { note: null, reasons: [] } }),
+  ).rejects.toMatchObject({ code: "BAD_REQUEST" });
 });

@@ -46,7 +46,7 @@ export const approvalRouter = {
 
       const { session } = context;
       const brand = { ownerUserId: session.user.id };
-      // `asset` approvals come with their own feature.
+      // The decisions about an **Asset** are in asset.ts: no run waits for them.
       const found = await context.db.query.approval.findFirst({
         where: { id: approvalId, OR: [{ brandKit: { brand } }, { campaign: { brand } }] },
       });

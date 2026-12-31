@@ -26,6 +26,7 @@ export * from "./definition";
 export { type ImageConfig, createImageProvider } from "./image-provider";
 export { type ModelConfig, createModels } from "./model";
 export { createPhotoCheck } from "./photo-check";
+export { createRevisionRun } from "./revision";
 
 const MAX_OUTPUT_TOKENS = 16_000;
 
@@ -84,9 +85,9 @@ export function createAgent({ db, model, definitions, log = console }: AgentDeps
         return stopRun(runId, { status: "waiting_approval" });
       }
       const { decision, note, quickReasons } = decided;
-      const facts = decision === "rejected" && (await definition.approval.whenRejected?.(context));
+      const facts = decision === "rejected" && (await definition.approval?.whenRejected?.(context));
       const value = { decision, note, quickReasons, ...facts };
-      const next = decision === "approved" && (await definition.approval.whenApproved?.(context));
+      const next = decision === "approved" && (await definition.approval?.whenApproved?.(context));
       messages = [
         ...messages,
         answer(waiting, { type: "json", value }),
@@ -160,7 +161,7 @@ export function createAgent({ db, model, definitions, log = console }: AgentDeps
           if (turn.content.some((part) => part.type === "tool-error")) {
             throw new Error("Another call in this turn failed. Correct it first, then ask again");
           }
-          subject = await definition.approval.subject(context);
+          subject = await definition.approval?.subject(context);
         } catch (error) {
           signal.throwIfAborted();
           problem = describeError(error);
@@ -220,13 +221,14 @@ export function createAgent({ db, model, definitions, log = console }: AgentDeps
 }
 
 function sdkTools(definition: RunDefinition, context: RunContext, steps: StepLog): ToolSet {
-  const tools: ToolSet = {
+  const tools: ToolSet = {};
+  if (definition.approval) {
     // No `execute`: the SDK leaves the call open, and the user's decision becomes its result.
-    request_approval: tool({
+    tools.request_approval = tool({
       description: definition.approval.description,
       inputSchema: z.object({}),
-    }),
-  };
+    });
+  }
   for (const [name, { description, inputSchema, execute }] of Object.entries(definition.tools)) {
     tools[name] = tool({
       description,

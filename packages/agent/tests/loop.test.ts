@@ -348,7 +348,7 @@ test("the work after an approval ends without asking the model whether it is don
       }),
     },
     approval: {
-      ...definition.approval,
+      ...definition.approval!,
       whenApproved: async () => [{ role: "user", content: "Now prepare the logo" }],
     },
     isDone: async () => ready,
@@ -465,7 +465,7 @@ test("a tool can end the run with a reason for the user", async () => {
 test("what the model is told after a rejection stays the same when its turn runs again", async () => {
   const runId = await newRun();
   let version = 1;
-  const approval = { ...definition.approval, whenRejected: async () => ({ version: version++ }) };
+  const approval = { ...definition.approval!, whenRejected: async () => ({ version: version++ }) };
   await agentWith(
     scripted(uses(["propose_brand_kit", { tone: "Hangat" }]), uses(["request_approval"])),
     { approval },

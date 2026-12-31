@@ -15,11 +15,18 @@ import sharp from "sharp";
 
 import { createBackgrounds } from "../src/background";
 import { type ImageProvider, createImageProvider } from "../src/image-provider";
-import { type RunDefinition, createAgent, createBrandCheck, createCampaignRun } from "../src/index";
+import {
+  type RunDefinition,
+  createAgent,
+  createBrandCheck,
+  createCampaignRun,
+  createRevisionRun,
+} from "../src/index";
 
 let database: Awaited<ReturnType<typeof createTestDatabase>>;
 let db: Database;
 let campaignRun: RunDefinition;
+let revisionRun: RunDefinition;
 const storage = createMemoryStorage();
 const stub = createImageProvider({ IMAGE_PROVIDER: "stub", IMAGE_MODEL: "" });
 /** A test can put another one in its place. */
@@ -36,7 +43,7 @@ beforeEach(async () => {
 beforeAll(async () => {
   database = await createTestDatabase();
   db = database.db;
-  campaignRun = createCampaignRun({
+  const deps = {
     storage,
     backgrounds: createBackgrounds({
       db,
@@ -60,7 +67,9 @@ beforeAll(async () => {
       }),
       log: { info() {} },
     }),
-  });
+  };
+  campaignRun = createCampaignRun(deps);
+  revisionRun = createRevisionRun(deps);
 });
 afterAll(() => database.drop());
 
@@ -223,7 +232,7 @@ async function work(runId: string, ...script: Turn[]) {
   await createAgent({
     db,
     model,
-    definitions: { campaign: campaignRun },
+    definitions: { campaign: campaignRun, revision: revisionRun },
     log: { info() {}, error() {} },
   }).continueRun(runId, new AbortController().signal);
   const run = await db.query.agentRun.findFirst({
@@ -1033,4 +1042,132 @@ test.each([
   expect(heard(0)).toContain("not checked yet");
   expect(next.status).toBe("done");
   expect((await designs(campaignId))[0]).toMatchObject({ status: "ready", versions: [{}] });
+});
+
+/** What `asset.revise` in packages/api leaves behind for the worker. */
+async function sendBack(brandId: string, campaignId: string, note: string) {
+  const [made] = await designs(campaignId);
+  const { id: assetId, currentVersionId } = made!;
+  await db.insert(approval).values({
+    kind: "asset",
+    assetVersionId: currentVersionId,
+    decision: "rejected",
+    note,
+    decidedAt: new Date(),
+  });
+  await db.update(asset).set({ status: "rejected" }).where(eq(asset.id, assetId));
+  return queueRevision(brandId, campaignId, assetId);
+}
+
+async function queueRevision(brandId: string, campaignId: string, assetId: string) {
+  const [run] = await db
+    .insert(agentRun)
+    .values({ brandId, campaignId, assetId, kind: "revision" })
+    .returning();
+  return run!.id;
+}
+
+test("a note gives a new version of that design, with the texts the seller asked for", async () => {
+  const { brandId, campaignId, runId, id, first, fix } = await oneDesign(
+    {},
+    {},
+    { "Kopi Susu": 25_000 },
+  );
+  await work(runId, ...first);
+  const revision = await sendBack(brandId, campaignId, "Tambah harganya, bonus stiker 5rb");
+  const reply = "Harganya sudah saya tambahkan.";
+  const subline = "Cuma Rp25.000, bonus stiker Rp5.000";
+  const { run, heard, steps } = await work(
+    revision,
+    fix({ copy: { subline } }),
+    fix({ reply }),
+    fix({ reply, copy: { subline: "Cuma Rp19.000" } }),
+    fix({ reply, copy: { subline: "Diskon 50%" } }),
+    fix({ reply: "Sekarang Rp1.000", copy: { subline } }),
+    uses(check(id)),
+    fix({ reply, copy: { subline, cta: null } }),
+    uses(check(id)),
+  );
+
+  const briefing = heard(0);
+  expect(briefing).toContain("Tambah harganya");
+  // The design as the seller saw it, and the photo.
+  expect(briefing.match(/"mediaType":"image\/jpeg"/g)).toHaveLength(2);
+  expect(heard(1)).toContain("reply: tell the seller");
+  expect(heard(2)).toContain("the design the seller sent back");
+  expect(heard(3)).toContain("Rp19.000 is not a known amount");
+  expect(heard(4)).toContain("never said 50%");
+  expect(heard(5)).toContain("reply: Rp1.000");
+  expect(heard(6)).toContain("sent this design back. Call render_template");
+  expect(steps.slice(-2)).toEqual(["render_template ok", "run_brand_qc ok"]);
+  expect(run).toMatchObject({ status: "done", error: null });
+  expect(run.steps.at(-2)).toMatchObject({ output: { reply } });
+
+  const [made] = await designs(campaignId);
+  expect(made).toMatchObject({
+    status: "ready",
+    versions: [{ reason: "initial" }, { version: 2, reason: "revision", qcPassed: true }],
+  });
+  expect(made!.currentVersion!.designDoc.content.copy).toEqual({
+    headline: "Kopi susu buat sore kamu",
+    subline,
+  });
+});
+
+test("a revision is checked and corrected like the first design, with its own two corrections", async () => {
+  findings = () => ({ words: [typo("cta", "sekrang", "sekarang")] });
+  const { brandId, campaignId, runId, id, first, fix } = await oneDesign({
+    copy: { headline: "Kopi susu buat sore kamu", cta: "Pesan sekrang" },
+  });
+  const recolor = (headline: string) => [fix({ colors: { headline } }), uses(check(id))];
+  await work(runId, ...first, ...recolor("lightBackground"), ...recolor("headingOnDark"));
+  expect((await designs(campaignId))[0]).toMatchObject({ status: "qc_failed" });
+
+  const revision = await sendBack(brandId, campaignId, "Latarnya lebih terang");
+  const lighter: Turn = uses([
+    "generate_background",
+    { itemId: id, scene: "A plain and bright studio wall in morning light." },
+  ]);
+  const { run, heard } = await work(
+    revision,
+    uses(background(id)),
+    lighter,
+    fix({ reply: "Latarnya saya buat lebih terang." }),
+    uses(check(id)),
+    ...recolor("lightBackground"),
+    ...recolor("headingOnDark"),
+  );
+  expect(heard(1)).toContain("gives the same picture again");
+  expect(heard(4)).toContain('"fixesLeft":2');
+  expect(run).toMatchObject({ status: "done", error: null });
+  const [made] = await designs(campaignId);
+  expect(made!.status).toBe("qc_failed");
+  expect(made!.versions.map(({ reason }) => reason)).toEqual([
+    "initial",
+    "auto_fix",
+    "auto_fix",
+    "revision",
+    "auto_fix",
+    "auto_fix",
+  ]);
+});
+
+test("a revision changes no other design, and none that was left out in the meantime", async () => {
+  const { brandId, campaignId, runId, ids } = await approvedCampaign(() => [item(), item()]);
+  const [mine, other] = ids as [string, string];
+  await work(
+    runId,
+    uses(background(mine), background(other)),
+    uses(render(mine, "feed-text"), render(other, "feed-text")),
+    uses(check(mine), check(other)),
+  );
+  const revision = await sendBack(brandId, campaignId, "Latarnya lebih terang");
+  const { heard, run } = await work(revision, uses(background(other)));
+  expect(heard(0)).not.toContain(other);
+  expect(run.steps).toMatchObject([{ status: "error" }]);
+  expect(run.status).toBe("failed");
+
+  await db.update(asset).set({ status: "discarded" }).where(eq(asset.id, mine));
+  const { run: next } = await work(await queueRevision(brandId, campaignId, mine));
+  expect(next).toMatchObject({ status: "done", steps: [] });
 });

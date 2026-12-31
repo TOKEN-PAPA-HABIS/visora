@@ -3,6 +3,43 @@ import { type AssetCopy, type DesignDoc, assetCopySchema, textSlots } from "@vis
 
 import { amountsIn, formatRupiah, percentagesIn, withoutAmounts } from "./plan-facts";
 
+/** Null takes a text out. Only a **Revision** may do that. */
+export type CopyChange = {
+  headline?: string;
+  subline?: string | null;
+  cta?: string | null;
+};
+
+type Facts = {
+  /** The amounts and percentages that are true, because the app or the seller names them. */
+  amounts: number[];
+  percentages: number[];
+};
+
+/** Throws in words for the model when `text` names a number that nobody gave. */
+export function assertKnownNumbers(where: string, text: string, { amounts, percentages }: Facts) {
+  const invented = amountsIn(text).find((amount) => !amounts.includes(amount));
+  if (invented !== undefined) {
+    const choices =
+      amounts.length > 0 ? [...new Set(amounts)].map(formatRupiah).join(", ") : "none";
+    throw new Error(
+      `${where}: ${formatRupiah(invented)} is not a known amount. Amounts allowed: ${choices}`,
+    );
+  }
+  const unknown = percentagesIn(text).find((percentage) => !percentages.includes(percentage));
+  if (unknown !== undefined) throw new Error(`${where}: the seller never said ${unknown}%`);
+}
+
+/** The texts of a **Revision**. The seller asked for it, so only the numbers have to be true. */
+export function reviseCopy(before: AssetCopy, change: CopyChange, facts: Facts): AssetCopy {
+  for (const slot of textSlots) {
+    const next = change[slot];
+    if (next && next !== before[slot]) assertKnownNumbers(slot, next, facts);
+  }
+  const kept = Object.entries({ ...before, ...change }).filter(([, text]) => text != null);
+  return assetCopySchema.parse(Object.fromEntries(kept));
+}
+
 type Failed = { designDoc: DesignDoc; qcReport: BrandReport | null };
 
 const wordsOf = (text: string) =>
@@ -33,7 +70,7 @@ function isShortened(old: string, next: string) {
  */
 export function fixCopy(
   { designDoc, qcReport }: Failed,
-  change: Partial<AssetCopy>,
+  change: CopyChange,
   amounts: number[] | null,
 ): AssetCopy {
   const before = designDoc.content.copy;
@@ -46,7 +83,7 @@ export function fixCopy(
     const found = problems.filter((problem) => "slot" in problem && problem.slot === slot);
     const types = new Set(found.map(({ type }) => type));
     const rewritable = types.has("too_long") || types.has("spelling") || types.has("price");
-    if (!old || !rewritable) {
+    if (!old || !next || !rewritable) {
       throw new Error(`The seller approved the ${slot} and nothing is wrong with it. Leave it out`);
     }
 
@@ -70,16 +107,7 @@ export function fixCopy(
     }
 
     const known = [...(amounts ?? []), ...(types.has("price") ? [] : texts.flatMap(amountsIn))];
-    const invented = amountsIn(next).find((amount) => !known.includes(amount));
-    if (invented !== undefined) {
-      const choices = amounts?.length ? [...new Set(amounts)].map(formatRupiah).join(", ") : "none";
-      throw new Error(
-        `${slot}: ${formatRupiah(invented)} is not a known amount. Amounts allowed: ${choices}`,
-      );
-    }
-    const percentages = texts.flatMap(percentagesIn);
-    const unknown = percentagesIn(next).find((percentage) => !percentages.includes(percentage));
-    if (unknown !== undefined) throw new Error(`${slot}: the seller never said ${unknown}%`);
+    assertKnownNumbers(slot, next, { amounts: known, percentages: texts.flatMap(percentagesIn) });
   }
   return assetCopySchema.parse({ ...before, ...change });
 }

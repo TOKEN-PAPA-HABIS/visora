@@ -9,6 +9,7 @@ import {
   createImageProvider,
   createModels,
   createPhotoCheck,
+  createRevisionRun,
 } from "@visora/agent";
 import { createDb } from "@visora/db";
 import { cutOut } from "@visora/imaging/cutout";
@@ -23,17 +24,19 @@ const STOP_TIMEOUT_SECONDS = 20;
 const db = createDb(ENV);
 const storage = createStorage(ENV);
 const models = createModels(ENV);
+const designing = {
+  storage,
+  backgrounds: createBackgrounds({ db, storage, provider: createImageProvider(ENV) }),
+  checkBrand: createBrandCheck({ model: models.qc }),
+};
 const agent = createAgent({
   db,
   model: models.agent,
   // A kind that is not listed fails with a clear line in the log.
   definitions: {
     brand_kit: createBrandKitRun({ storage }),
-    campaign: createCampaignRun({
-      storage,
-      backgrounds: createBackgrounds({ db, storage, provider: createImageProvider(ENV) }),
-      checkBrand: createBrandCheck({ model: models.qc }),
-    }),
+    campaign: createCampaignRun(designing),
+    revision: createRevisionRun(designing),
   },
 });
 const photos = createPhotoCheck({

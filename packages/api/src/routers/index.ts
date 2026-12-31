@@ -3,6 +3,7 @@ import type { RouterClient } from "@orpc/server";
 import { protectedProcedure, publicProcedure } from "../index";
 import { agentRunRouter } from "./agent-run";
 import { approvalRouter } from "./approval";
+import { assetRouter } from "./asset";
 import { brandRouter } from "./brand";
 import { brandKitRouter } from "./brand-kit";
 import { campaignRouter } from "./campaign";
@@ -24,6 +25,7 @@ export const appRouter = {
   product: productRouter,
   brandKit: brandKitRouter,
   campaign: campaignRouter,
+  asset: assetRouter,
   approval: approvalRouter,
   agentRun: agentRunRouter,
 };

@@ -16,20 +16,25 @@ import {
   brandKitReadSchema,
   planSavedSchema,
   productsReadSchema,
+  revisedSchema,
 } from "../contracts/agent-run";
 import {
   type Campaign,
   MAX_CAMPAIGNS_PER_MONTH,
   MAX_PLAN_CHANGES,
   MAX_PLAN_ITEMS,
+  MAX_REVISIONS,
   type Plan,
   type PlanItem,
+  type ReviewSummary,
+  type Revision,
   campaignListSchema,
   campaignSchema,
   formatKeySchema,
   goalSchema,
   planItemInputSchema,
   planItemSchema,
+  revisionReasonSchema,
   startCampaignSchema,
 } from "../contracts/campaign";
 import { pickErrors } from "../contracts/errors";
@@ -37,7 +42,7 @@ import { protectedProcedure } from "../index";
 import * as placeholder from "../placeholder-campaign";
 import { findBrand } from "./brand";
 
-type Transaction = Parameters<Parameters<Database["transaction"]>[0]>[0];
+export type Transaction = Parameters<Parameters<Database["transaction"]>[0]>[0];
 type SignedIn = Context & { session: Session };
 
 /** The newest run and the open **Approval** decide the state; a campaign always has a run. */
@@ -50,7 +55,16 @@ const withProgress = {
     with: { steps: { orderBy: { seq: "asc" } } },
   },
   planApprovals: { orderBy: { createdAt: "asc" } },
-  assets: { columns: { id: true, status: true } },
+  assets: {
+    columns: { id: true, status: true },
+    with: {
+      revisionRuns: {
+        orderBy: { createdAt: "desc", id: "desc" },
+        limit: 1,
+        columns: { status: true },
+      },
+    },
+  },
 } as const;
 
 function findCampaign({ db, session }: { db: Database; session: Session }, id: string) {
@@ -65,6 +79,15 @@ function findCampaign({ db, session }: { db: Database; session: Session }, id: s
         with: {
           product: { with: { photo: true } },
           currentVersion: { with: { render: true } },
+          versions: {
+            columns: { id: true },
+            with: { approvals: { where: { decision: "rejected" } } },
+          },
+          revisionRuns: {
+            orderBy: { createdAt: "desc", id: "desc" },
+            columns: { messages: false },
+            with: { steps: { orderBy: { seq: "asc" } } },
+          },
         },
       },
     },
@@ -103,13 +126,51 @@ function stateOf({ agentRuns, planApprovals, assets }: Progress) {
   return { state: approved ? ("plan_approved" as const) : ("planning" as const), run };
 }
 
+const isWorking = ({ status }: { status: Row["agentRuns"][number]["status"] }) =>
+  status === "queued" || status === "running";
+
+type Reviewed = Pick<Row["assets"][number], "status"> & {
+  /** The newest first. */
+  revisionRuns: Parameters<typeof isWorking>[0][];
+};
+
+function toReviewSummary(assets: Reviewed[]): ReviewSummary {
+  const used = assets.filter(({ status }) => status !== "discarded");
+  const total = (matches: (asset: Reviewed) => boolean) => used.filter(matches).length;
+  return {
+    total: used.length,
+    approved: total(({ status }) => status === "approved"),
+    failedChecks: total(({ status }) => status === "qc_failed"),
+    revising: total(
+      ({ status, revisionRuns: [run] }) => status === "rejected" && !!run && isWorking(run),
+    ),
+  };
+}
+
+function toReview({ status }: Pick<Row["assets"][number], "status">): PlanItem["review"] {
+  switch (status) {
+    case "planned":
+    case "generating":
+      return null;
+    case "ready":
+    case "qc_failed":
+      return "open";
+    case "rejected":
+      return "revising";
+    case "approved":
+    case "discarded":
+      return status;
+  }
+}
+
 async function toDesign(
   { storage }: Context,
   { currentVersion, copy, status }: Row["assets"][number],
 ): Promise<PlanItem["design"]> {
-  if (!currentVersion?.render || !isFinished({ status })) return null;
-  const { render, designDoc, qcPassed, qcScore, qcReport } = currentVersion;
+  if (!currentVersion?.render || !isFinished({ status }) || status === "rejected") return null;
+  const { id: versionId, render, designDoc, qcPassed, qcScore, qcReport } = currentVersion;
   return {
+    versionId,
     imageUrl: await storage.signDownload(render.storageKey),
     check:
       qcPassed === null || qcScore === null
@@ -138,6 +199,8 @@ async function toItem(context: Context, row: Row["assets"][number]): Promise<Pla
       photoUrl: await context.storage.signDownload(row.product.photo.storageKey),
     },
     design: await toDesign(context, row),
+    review: toReview(row),
+    revisionsLeft: Math.max(0, MAX_REVISIONS - row.revisionCount),
   };
 }
 
@@ -171,6 +234,10 @@ function resultOf({ tool, status, output }: StepRow): PlanStepResult | null {
       const { data } = planSavedSchema.safeParse(output);
       return data ? { type: "plan", itemCount: data.itemCount, reply: data.reply } : null;
     }
+    case "render_template": {
+      const { data } = revisedSchema.safeParse(output);
+      return data ? { type: "revision", reply: data.reply } : null;
+    }
     case "run_brand_qc": {
       const { data } = brandCheckedSchema.safeParse(output);
       return data ? { type: "brand_check", passed: data.passed } : null;
@@ -186,7 +253,33 @@ function toSteps([newest, ...earlier]: Row["agentRuns"]): PlanStep[] {
     );
     return steps.slice(0, shown + 1);
   });
-  return [...seen, ...newest!.steps].map((step) => ({ ...step, result: resultOf(step) }));
+  return [...seen, ...newest!.steps].map(withResult);
+}
+
+const withResult = (step: StepRow): PlanStep => ({ ...step, result: resultOf(step) });
+
+/** Each time the user sent this item back. A run belongs to the last request before it. */
+function toRevisions({ id: itemId, versions, revisionRuns }: Row["assets"][number]): Revision[] {
+  const requests = versions
+    .flatMap(({ approvals }) => approvals)
+    .toSorted((a, b) => a.decidedAt!.getTime() - b.decidedAt!.getTime());
+  return requests.flatMap(({ id, note, quickReasons, decidedAt }, index) => {
+    const until = requests[index + 1]?.decidedAt;
+    const runs = revisionRuns.filter(
+      ({ createdAt }) => createdAt >= decidedAt! && (!until || createdAt < until),
+    );
+    const [run] = runs;
+    if (!run) return [];
+    return {
+      id,
+      itemId,
+      note,
+      reasons: z.array(revisionReasonSchema).parse(quickReasons),
+      createdAt: decidedAt!,
+      run,
+      steps: runs.toReversed().flatMap(({ steps }) => steps.map(withResult)),
+    };
+  });
 }
 
 async function toCampaign(context: Context, row: Row): Promise<Campaign> {
@@ -207,6 +300,10 @@ async function toCampaign(context: Context, row: Row): Promise<Campaign> {
     planApprovedAt:
       row.planApprovals.find(({ decision }) => decision === "approved")?.decidedAt ?? null,
     changesLeft: Math.max(0, MAX_PLAN_CHANGES - row.replanCount),
+    review: toReviewSummary(row.assets),
+    revisions: row.assets
+      .flatMap(toRevisions)
+      .toSorted((a, b) => a.createdAt.getTime() - b.createdAt.getTime()),
     plan,
   };
 
@@ -391,7 +488,7 @@ export const campaignRouter = {
         state: stateOf(row).state,
         error: row.agentRuns[0]!.error,
         itemCount: row.assets.length,
-        failedChecks: row.assets.filter(({ status }) => status === "qc_failed").length,
+        review: toReviewSummary(row.assets),
         period: toPeriod(row),
         updatedAt: row.updatedAt,
       })),
