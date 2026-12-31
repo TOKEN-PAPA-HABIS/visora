@@ -680,8 +680,7 @@
       },
       "download": {
         "zip": "Download ZIP ({count, plural, one {# design} other {# designs}})",
-        "making": "Preparing the ZIP…",
-        "failed": "The download did not work. Check your internet connection and try again."
+        "failed": "The ZIP could not be made. Try again in a moment."
       }
     },
     "notFound": {

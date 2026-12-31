@@ -1,7 +1,7 @@
 import type { Database } from "@visora/db";
 import { campaignExport } from "@visora/db/schema/output";
 import { type Storage, TEMPORARY_PREFIX } from "@visora/storage";
-import { toFileName } from "@visora/storage/file-name";
+import { exportName } from "@visora/storage/file-name";
 import { and, eq } from "drizzle-orm";
 import { zipSync } from "fflate";
 
@@ -40,10 +40,10 @@ export function createExports({ db, storage, log = console }: ExportDeps) {
         for (const { asset, render } of assetVersions.toSorted(
           (a, b) => a.asset.position - b.asset.position,
         )) {
-          const parts = [campaign.brand.name, campaign.name ?? "", asset.formatKey, asset.title];
-          let name = toFileName(parts, "png");
+          const named = { brand: campaign.brand, campaign, asset };
+          let name = exportName(named, "png");
           // Two designs can have the same format and title.
-          for (let copy = 2; name in files; copy++) name = toFileName([...parts, `${copy}`], "png");
+          for (let copy = 2; name in files; copy++) name = exportName(named, "png", copy);
           files[name] = await readFile(storage, render!.storageKey);
         }
         const storageKey = `${TEMPORARY_PREFIX}exports/${exportId}.zip`;

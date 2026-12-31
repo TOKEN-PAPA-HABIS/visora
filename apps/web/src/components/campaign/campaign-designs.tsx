@@ -23,6 +23,8 @@ const SECTION = "campaign-designs";
 export function CampaignDesigns({ campaign }: { campaign: Campaign }) {
   const t = useTranslations("campaign.designs");
   const { id, state, plan, review, revisions } = campaign;
+  // Here, because the bar and the banner take turns while a ZIP is on its way.
+  const download = useZipDownload();
   const stopped = state === "paused" || state === "failed" ? state : "making";
 
   return (
@@ -36,7 +38,7 @@ export function CampaignDesigns({ campaign }: { campaign: Campaign }) {
       <div className="flex flex-1 flex-col gap-6 p-6">
         <CampaignHeading plan={plan} />
         {state === "designs_ready" && isAllApproved(review) && (
-          <AllApproved campaignId={id} count={review.approved} />
+          <AllApproved campaignId={id} count={review.approved} download={download} />
         )}
         <ul className="flex flex-wrap items-start gap-x-8 gap-y-6">
           {plan?.items.map((item) => (
@@ -51,15 +53,24 @@ export function CampaignDesigns({ campaign }: { campaign: Campaign }) {
         </ul>
       </div>
       {state === "designs_ready" && !isAllApproved(review) && (
-        <ReviewBar campaignId={id} items={plan?.items ?? []} review={review} />
+        <ReviewBar campaignId={id} items={plan?.items ?? []} review={review} download={download} />
       )}
     </section>
   );
 }
 
-function AllApproved({ campaignId, count }: { campaignId: string; count: number }) {
+type Download = ReturnType<typeof useZipDownload>;
+
+function AllApproved({
+  campaignId,
+  count,
+  download,
+}: {
+  campaignId: string;
+  count: number;
+  download: Download;
+}) {
   const t = useTranslations("campaign.designs");
-  const download = useZipDownload();
   const problem = useProblemText()(download.error, t("download.failed"));
 
   return (
@@ -83,7 +94,8 @@ function ReviewBar({
   campaignId,
   items,
   review: { total, approved },
-}: Pick<Campaign, "review"> & { campaignId: string; items: PlanItem[] }) {
+  download,
+}: Pick<Campaign, "review"> & { campaignId: string; items: PlanItem[]; download: Download }) {
   const t = useTranslations("campaign.designs.reviewBar");
   const tDownload = useTranslations("campaign.designs.download");
   const problemText = useProblemText();
@@ -93,8 +105,10 @@ function ReviewBar({
       ? { assetId: id, versionId: design.versionId }
       : [],
   );
-  const download = useZipDownload();
-  const problem = problemText(approve.error) ?? problemText(download.error, tDownload("failed"));
+  const problems = [
+    problemText(approve.error),
+    problemText(download.error, tDownload("failed")),
+  ].filter((problem) => problem !== null);
 
   return (
     <div className="sticky bottom-0 border-t bg-background/95 p-4 backdrop-blur-xs sm:px-6">
@@ -106,11 +120,11 @@ function ReviewBar({
           <p className="text-muted-foreground">
             {t(total === 0 ? "allDiscarded" : designs.length > 0 ? "choose" : "rest")}
           </p>
-          {problem && (
-            <p role="alert" className="text-danger-foreground">
+          {problems.map((problem) => (
+            <p key={problem} role="alert" className="text-danger-foreground">
               {problem}
             </p>
-          )}
+          ))}
         </div>
         <div className="flex flex-col gap-2 sm:shrink-0 sm:flex-row">
           {approved > 0 && (

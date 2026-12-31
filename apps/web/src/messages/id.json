@@ -680,8 +680,7 @@
       },
       "download": {
         "zip": "Unduh ZIP ({count} desain)",
-        "making": "Menyiapkan ZIP…",
-        "failed": "Unduhan belum berhasil. Periksa koneksi internet, lalu coba lagi."
+        "failed": "ZIP-nya belum bisa dibuat. Coba lagi sebentar lagi."
       }
     },
     "notFound": {

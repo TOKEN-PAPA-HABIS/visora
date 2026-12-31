@@ -1,6 +1,6 @@
 # 0007. Export is download only
 
-- **Status:** Accepted
+- **Status:** Superseded by 0016
 - **Date:** 2026-12-16
 
 ## Context

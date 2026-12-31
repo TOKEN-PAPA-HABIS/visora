@@ -27,7 +27,7 @@ export function ZipButton({
       onClick={() => download.mutate(campaignId)}
     >
       <DownloadIcon />
-      {download.isPending ? t("making") : t("zip", { count })}
+      {t("zip", { count })}
     </Button>
   );
 }
