@@ -33,8 +33,7 @@ export function CampaignWorkspace({
   } = useQuery(
     orpc.campaign.get.queryOptions({
       input: { campaignId },
-      refetchInterval: ({ state }) =>
-        state.data && isAgentWorking(state.data.state) ? POLL_MS : false,
+      refetchInterval: ({ state }) => (state.data && isAgentWorking(state.data) ? POLL_MS : false),
     }),
   );
 

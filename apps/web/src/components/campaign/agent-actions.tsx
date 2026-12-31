@@ -1,14 +1,8 @@
 "use client";
 
-import { ORPCError } from "@orpc/client";
 import { useMutation } from "@tanstack/react-query";
 import { changeNoteSchema } from "@visora/api/contracts/approval";
-import {
-  type Campaign,
-  MAX_CAMPAIGNS_PER_MONTH,
-  MAX_PLAN_CHANGES,
-  goalSchema,
-} from "@visora/api/contracts/campaign";
+import { type Campaign, MAX_PLAN_CHANGES, goalSchema } from "@visora/api/contracts/campaign";
 import { Button } from "@visora/ui/components/button";
 import { useTranslations } from "next-intl";
 import { useRef } from "react";
@@ -18,21 +12,10 @@ import { orpc } from "@/utils/orpc";
 import { AgentComposer } from "./agent-composer";
 import { AgentMessage } from "./agent-message";
 import { useKeepFocus } from "./use-keep-focus";
+import { useProblemText } from "./use-problem-text";
 import { useReloadCampaign } from "./use-reload-campaign";
 
 const useRetry = () => useMutation(orpc.campaign.retry.mutationOptions(useReloadCampaign()));
-
-function useProblemText() {
-  const t = useTranslations();
-  return (error: Error | null) => {
-    if (!error) return null;
-    // Only an error the procedure declares says something about the campaign.
-    if (!(error instanceof ORPCError && error.defined)) return t("campaign.agent.actionFailed");
-    return error.code === "CAMPAIGN_LIMIT"
-      ? t("goalBox.problems.CAMPAIGN_LIMIT", { limit: MAX_CAMPAIGNS_PER_MONTH })
-      : t("campaign.agent.stale");
-  };
-}
 
 /** What the agent says when it stopped, with the button that lets it go on. */
 export function AgentActions({ campaign }: { campaign: Campaign }) {

@@ -26,7 +26,7 @@ export function CampaignRows() {
   const { data, isPending, refetch, isFetching } = useQuery(
     orpc.campaign.list.queryOptions({
       refetchInterval: ({ state }) =>
-        state.data?.campaigns.some((campaign) => isAgentWorking(campaign.state)) ? POLL_MS : false,
+        state.data?.campaigns.some(isAgentWorking) ? POLL_MS : false,
     }),
   );
 
@@ -47,14 +47,14 @@ export function CampaignRows() {
   }
   return (
     <ul className="divide-y overflow-hidden rounded-lg border bg-card">
-      {data.campaigns.map(({ id, name, goal, state, error, failedChecks }) => (
+      {data.campaigns.map(({ id, name, goal, state, error, review }) => (
         <li key={id}>
           <Link
             href={`/campaigns/${id}`}
             className="flex h-8 items-center gap-3 px-3.5 outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
           >
             <span className="min-w-0 flex-1 truncate font-medium">{name ?? goal}</span>
-            <CampaignStatus state={state} error={error} failedChecks={failedChecks} />
+            <CampaignStatus state={state} error={error} review={review} />
           </Link>
         </li>
       ))}

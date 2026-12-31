@@ -89,6 +89,8 @@ export const reviewSummarySchema = z.object({
   failedChecks: z.int().nonnegative(),
   /** The agent makes a new version of these now. */
   revising: z.int().nonnegative(),
+  /** Their **Revision** is paused or failed, so the user has to continue it or leave them out. */
+  stoppedRevisions: z.int().nonnegative(),
 });
 export type ReviewSummary = z.infer<typeof reviewSummarySchema>;
 

@@ -9,7 +9,7 @@ import { sampleBrand } from "@visora/design-doc/samples";
 import { createMemoryStorage } from "@visora/storage/memory";
 import { APICallError } from "ai";
 import { MockLanguageModelV4 } from "ai/test";
-import { afterAll, beforeAll, beforeEach, expect, test } from "bun:test";
+import { afterAll, beforeAll, beforeEach, expect, setDefaultTimeout, test } from "bun:test";
 import { and, eq } from "drizzle-orm";
 import sharp from "sharp";
 
@@ -40,6 +40,9 @@ beforeEach(async () => {
   checks = [];
   await db.delete(backgroundCache);
 });
+// A test draws up to six designs, which takes longer than 5 seconds on a busy machine.
+setDefaultTimeout(30_000);
+
 beforeAll(async () => {
   database = await createTestDatabase();
   db = database.db;

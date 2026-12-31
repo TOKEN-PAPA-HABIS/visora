@@ -137,13 +137,14 @@ type Reviewed = Pick<Row["assets"][number], "status"> & {
 function toReviewSummary(assets: Reviewed[]): ReviewSummary {
   const used = assets.filter(({ status }) => status !== "discarded");
   const total = (matches: (asset: Reviewed) => boolean) => used.filter(matches).length;
+  const revisions = used.filter(({ status }) => status === "rejected");
+  const revising = revisions.filter(({ revisionRuns: [run] }) => !!run && isWorking(run)).length;
   return {
     total: used.length,
     approved: total(({ status }) => status === "approved"),
     failedChecks: total(({ status }) => status === "qc_failed"),
-    revising: total(
-      ({ status, revisionRuns: [run] }) => status === "rejected" && !!run && isWorking(run),
-    ),
+    revising,
+    stoppedRevisions: revisions.length - revising,
   };
 }
 

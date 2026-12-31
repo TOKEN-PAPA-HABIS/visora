@@ -103,13 +103,21 @@ web:    approval.decide or agentRun.resume queues the next job
 - While a design still waits for its check or a correction, its **Asset** is `generating` and `campaign.get` returns `design: null`: nobody sees an unchecked design. When `QC_MODEL` cannot be reached, the run stops and the next one continues with the check.
 - A refused prompt (400) goes back to the model, which writes another scene. An image service that stays down ends the run as `image_provider`.
 
+**The revision run** (`packages/agent/src/revision.ts`) makes one new version of one **Asset** after the user sent it back (`asset.revise`). It uses the tools of `designs.ts`, with other instructions and only that item.
+
+- The model sees the picture of the current version, the note and the quick reasons. It may make a new background, rewrite or take out texts, and choose another **Brand kit** role for a text. The photo, the logo, the fonts and the **Layout** stay.
+- A **Revision** may change any text the seller asked about (`reviseCopy`), unlike an **Auto-fix**. The app still refuses an amount or a percentage that comes neither from the product list nor from the seller's own words.
+- `render_template` needs a `reply`: one sentence for the seller, which also says what could not be done. The agent panel shows it when the run is done.
+- Each **Revision** gets its own **Brand check** and its own `MAX_AUTO_FIXES`.
+- The run asks for no **Approval**. A run that stops leaves the asset `rejected` with its old version. The user then tries again (`asset.retryRevision`, or `agentRun.resume` when it was paused) or leaves the design out.
+
 **Backgrounds** (`packages/agent/src/background.ts`): `createBackgrounds({ db, storage, provider })` turns a scene and the brand palette into a picture. It adds the colours and the rule against text to the prompt itself, and never pays twice for the same request. `createImageProvider(env)` chooses between `stub` and `cloudflare` (ADR 0004). Providers may round the size to a multiple of 16, so a **Layout** scales the picture to cover its box.
 
 **Cut-outs** (`packages/agent/src/cutout.ts`): `createCutouts({ db, storage, cutOut })` finds the cut-out of a product photo, or makes it. It cuts out one photo at a time, so create it once per process. The model file is not in git: `bun run dev` and `bun run test` download it once to `packages/imaging/models`, and the worker image gets it while it is built.
 
 **Photo check** (`packages/agent/src/photo-check.ts`): `media.completeUpload` queues a job for every `product_photo`. The worker measures the light, cuts the product out and shows the photo and the cut-out to `QC_MODEL`. The result is `media.photo_problems`, which `product.list` returns as `checking`, `passed` or `rejected`. It is not an **Agent run**: nobody follows its steps. A failed check is tried three more times. After that a photo that was cut out passes, so an empty credit balance never blocks a seller.
 
-To add a kind of run, write a `RunDefinition` (instructions, first messages, tools, what its **Approval** is about, `maxTurns`, and `isDone` when the run has to reach a result) and pass it to `createAgent` in `apps/worker/src/index.ts`. Test it with a scripted `MockLanguageModelV4`, as `packages/agent/tests/loop.test.ts` does; tests never call a real model.
+To add a kind of run, write a `RunDefinition` (instructions, first messages, tools, what its **Approval** is about if it waits for one, `maxTurns`, and `isDone` when the run has to reach a result) and pass it to `createAgent` in `apps/worker/src/index.ts`. Test it with a scripted `MockLanguageModelV4`, as `packages/agent/tests/loop.test.ts` does; tests never call a real model.
 
 ## TypeScript project references
 

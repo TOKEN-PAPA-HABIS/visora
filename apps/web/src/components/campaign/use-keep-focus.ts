@@ -4,14 +4,14 @@ import { type RefObject, useLayoutEffect } from "react";
 export const CONVERSATION = "agent-conversation";
 
 /**
- * Moves the focus to the conversation when the part of the panel that has it disappears, for example
- * after "Coba lagi". A keyboard user would otherwise start again at the top of the page.
+ * Moves the focus to the element with the id `to` when the part of the page that has it disappears,
+ * for example after "Coba lagi". A keyboard user would otherwise start again at the top of the page.
  */
-export function useKeepFocus(ref: RefObject<HTMLElement | null>) {
+export function useKeepFocus(ref: RefObject<HTMLElement | null>, to = CONVERSATION) {
   useLayoutEffect(() => {
     const element = ref.current;
     return () => {
-      if (element?.contains(document.activeElement)) document.getElementById(CONVERSATION)?.focus();
+      if (element?.contains(document.activeElement)) document.getElementById(to)?.focus();
     };
-  }, [ref]);
+  }, [ref, to]);
 }

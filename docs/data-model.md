@@ -213,18 +213,20 @@ erDiagram
 - **Plan items are `asset` rows** in `planned` status; there is no plan-item table. The **Plan** summary lives in `campaign.plan`.
 - `asset.changed_by_user` marks a **Plan item** the user added or edited. The agent has to keep it when it makes the **Plan** again, and the flag stays while the texts do.
 - `asset.status` goes from `planned` to `generating` with the first render. The **Brand check** then makes it `ready`, or `qc_failed` when no **Auto-fix** is left. Assets from before the check existed are `ready` with empty `qc_*` columns.
+- The user's decision sets the other statuses: `approved`, `discarded`, and `rejected` while the agent works on a **Revision**. The checked **Revision** is `ready` or `qc_failed` again. Taking back an **Approval** or a discard goes to the status the latest version had before. The **Campaign** stays `designs_ready` through all of this.
+- `asset.revision_count` counts the requests, at most `MAX_REVISIONS`. Trying a stopped **Revision** again does not count.
 - `asset.current_version_id` is nullable (no version exists until the first render) and points at the latest `asset_version`.
 - `asset_version.render_media_id` is null until the PNG is stored, and the `qc_*` columns are null until the **Brand check** has run on that version. An in-place edit clears the `qc_*` columns until the check runs again.
 - `asset_version.design_doc` is a `DesignDoc` (`docs/layouts.md`). It keeps the text and photo it was made from, so an old version stays complete. `asset.copy` is the text the user approved in the **Plan**; an **Auto-fix** changes only the text in the design, so the difference is what the agent corrected.
 - **Asset versions**: `initial` is the first render. Every **Auto-fix** (`auto_fix`) and **Revision** (`revision`) adds a version. A manual edit changes the latest version in place while it is unapproved; editing an **approved** version adds a new one (`edit`), so an approved version never changes. Only the latest version can be approved or exported, which is how an edit voids an **Approval**.
 - **Approval subjects** are three nullable foreign keys with a CHECK constraint: exactly the one matching `kind` is set (`brand_kit_id` for `brand_kit`, `campaign_id` for `plan`, `asset_version_id` for `asset`). Asset approvals point at the version the human saw.
 - `approval.decided_at` is set exactly when `decision` is no longer `pending` (CHECK constraint).
-- `approval.agent_run_id` is the run waiting on the decision. Deciding the approval enqueues that run's resume job (ADR 0002).
+- `approval.agent_run_id` is the run waiting on the decision. Deciding the approval enqueues that run's resume job (ADR 0002). It is null for `kind = asset`: no run waits for that decision, so the row is written when the user decides and is never `pending`. A rejection starts a new `revision` run with the same `created_at` as the decision, which is how the two are matched.
 - `agent_run.asset_id` is set only for `kind = revision`; `campaign_id` is null only for `kind = brand_kit` (CHECK constraint).
 - `agent_step` is the activity log the UI polls; `(run_id, seq)` is unique. `tool_call_id` links a step to its call in `agent_run.messages`: a step whose call is not in there belongs to a turn that was never saved, and is deleted when that turn runs again. The `output` of a `generate_background` step holds the item, the `background_cache` key of its picture and the photo the scene was made for, which is how `render_template` finds it.
 - The `export` table is `campaignExport` in TypeScript, because `export` is a reserved word.
 - `export_item` links an export to the exact versions it contains.
-- `scheduled_post.asset_id` is unique: one reminder per **Asset**, created when an asset with a `publish_at` is approved.
+- `scheduled_post.asset_id` is unique: one reminder per **Asset**, meant for an approved asset with a `publish_at`. Nothing creates these rows yet; that comes with the content calendar.
 - `background_cache` is keyed by a hash of the prompt, provider, model and size, and is shared by all brands. Its files are under `backgrounds/`. A brand that uses a background stores its own copy, because removing a Media file also deletes what is behind its key.
 
 ## Derived values (no table)

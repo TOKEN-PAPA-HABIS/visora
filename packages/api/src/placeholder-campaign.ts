@@ -172,7 +172,7 @@ export function campaign(name: CampaignState): Campaign {
     id: CAMPAIGN_ID,
     goal: "Promo diskon 20% untuk semua kopi susu, 3 hari mulai akhir pekan",
     contentLanguage: "id" as const,
-    review: { total: 4, approved: 0, failedChecks: 0, revising: 0 },
+    review: { total: 4, approved: 0, failedChecks: 0, revising: 0, stoppedRevisions: 0 },
     revisions: [],
   };
   const review = (proposed: Plan) => ({

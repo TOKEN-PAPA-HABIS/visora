@@ -696,7 +696,7 @@ test("a revision that failed is tried again without counting, or its design is l
       .where(eq(agentRun.assetId, design.assetId));
   await fail();
   expect(await get()).toMatchObject({
-    review: { revising: 0 },
+    review: { revising: 0, stoppedRevisions: 1 },
     revisions: [{ run: { status: "failed", error: "image_provider" } }],
   });
   await client.asset.retryRevision(design);

@@ -389,7 +389,9 @@
       "plan_approved": "Making designs…",
       "declined": "Needs another request",
       "designs_ready": "Designs ready",
-      "checkFailed": "Needs a look"
+      "needsAttention": "Needs a look",
+      "revising": "Revising…",
+      "approved": "Approved"
     },
     "agent": {
       "title": "Visora agent",
@@ -413,7 +415,11 @@
         "designs": "Adding the texts, photos and logo",
         "checks": "Brand check for each design",
         "fixes": "Correcting designs that did not pass",
-        "checkFailed": "{value, plural, one {# design} other {# designs}} did not pass the check"
+        "checkFailed": "{value, plural, one {# design} other {# designs}} did not pass the check",
+        "note": "Reading your note",
+        "newBackground": "Making a new background",
+        "revise": "Putting the new version together",
+        "recheck": "Brand check of the new version"
       },
       "stepStatus": {
         "done": "Done",
@@ -452,9 +458,11 @@
         "tooShort": "Write at least {min} characters."
       },
       "stale": "This campaign has just changed. Check it first, then try again if you still need to.",
-      "designsReady": "{failed, plural, =0 {All designs are ready. Have a look.} other {All designs are ready, but {failed} did not pass the check. You can read why below the design.}}",
+      "designsReady": "{failed, plural, =0 {All designs are ready. Approve the ones you like, or ask for a revision.} other {All designs are ready, but {failed} did not pass the check. You can read why below the design.}}",
       "pausedDesigns": "The finished designs are saved. Click Continue in a little while, and I make the rest.",
-      "failedDesigns": "The finished designs are saved. Click Try again, and I make the rest."
+      "failedDesigns": "The finished designs are saved. Click Try again, and I make the rest.",
+      "revised": "The new version is ready. Please check it again.",
+      "allApproved": "You approved {count, plural, one {# design} other {# designs}}. This campaign is done."
     },
     "plan": {
       "label": "Campaign plan",
@@ -597,7 +605,10 @@
         "paused": "Paused",
         "failed": "Failed",
         "passed": "Passed {score}",
-        "checkFailed": "Needs a look {score}"
+        "checkFailed": "Needs a look {score}",
+        "approved": "Approved",
+        "discarded": "Not used",
+        "revising": "Revising…"
       },
       "missing": {
         "making": "Making the design…",
@@ -618,8 +629,54 @@
         "logo": "The logo is hard to see.",
         "stray_text": "There is text in the background that should not be there."
       },
-      "corrections": "Texts the agent corrected",
-      "correction": "{slot}: “{from}” is now “{to}”"
+      "corrections": "Texts the agent changed",
+      "correction": "{slot}: “{from}” is now “{to}”",
+      "revising": {
+        "making": "Revising to your note…",
+        "paused": "Revision paused",
+        "failed": "Revision failed"
+      },
+      "actions": {
+        "approve": "Approve",
+        "revise": "Revise",
+        "discard": "Leave out",
+        "undoApproval": "Undo approval",
+        "useAgain": "Use again"
+      },
+      "hints": {
+        "failed": "You cannot approve this one yet. Ask for a revision, or leave it out.",
+        "noRevisions": "You have used all {limit} revisions for this design.",
+        "failedNoRevisions": "You cannot approve this one, and all {limit} revisions are used. You can leave it out."
+      },
+      "reasons": {
+        "too_dark": "Too dark",
+        "too_much_text": "Too much text",
+        "product_unclear": "Product is unclear",
+        "wrong_price": "Wrong price"
+      },
+      "reviewBar": {
+        "title": "{approved} of {total} designs approved",
+        "choose": "Approve them one by one, or all that passed the check at once.",
+        "rest": "Finish the designs that are not approved yet.",
+        "allDiscarded": "All designs are left out. Choose “Use again” on a design you need.",
+        "approveAll": "Approve all that passed ({count})"
+      },
+      "revisionDialog": {
+        "title": "Revise “{name}”?",
+        "description": "Tell the agent what to change. The new version appears here for you to check. {left} of {limit} revisions left for this design.",
+        "label": "Revision note",
+        "placeholder": "Example: Make the background lighter and the text shorter.",
+        "hint": "The agent can change the background, the texts and their colours. The product photo, the logo and the layout stay.",
+        "reasons": "Quick reasons",
+        "tooShort": "Write at least {min} characters, or choose a quick reason.",
+        "cancel": "Cancel",
+        "submit": "Ask for a revision",
+        "close": "Close"
+      },
+      "allApproved": {
+        "title": "{count, plural, one {# design} other {# designs}} approved",
+        "text": "You approved every design you use in this campaign."
+      }
     },
     "notFound": {
       "title": "Campaign not found",

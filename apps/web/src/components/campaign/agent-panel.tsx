@@ -1,4 +1,4 @@
-import type { Campaign } from "@visora/api/contracts/campaign";
+import type { Campaign, Revision } from "@visora/api/contracts/campaign";
 import { Bubble, BubbleContent } from "@visora/ui/components/bubble";
 import { Message, MessageAvatar, MessageContent } from "@visora/ui/components/message";
 import {
@@ -12,14 +12,16 @@ import {
 import { Skeleton } from "@visora/ui/components/skeleton";
 import { BotIcon } from "lucide-react";
 import { useTranslations } from "next-intl";
+import type { ReactNode } from "react";
 
 import { UserAvatar } from "@/components/user-avatar";
 
 import { AgentActions, AgentInput } from "./agent-actions";
 import { AgentLines } from "./agent-lines";
 import { AgentMessage } from "./agent-message";
-import { type Round, countFailedChecks, toRounds } from "./agent-rounds";
-import { CampaignStatus } from "./campaign-status";
+import { type Round, toRevisionLines, toRevisionReply, toRounds } from "./agent-rounds";
+import { CampaignStatus, isAllApproved } from "./campaign-status";
+import { useDesignName } from "./use-design-name";
 import { CONVERSATION } from "./use-keep-focus";
 
 type Props = {
@@ -51,7 +53,7 @@ export function AgentPanel({ campaign, userName }: Props) {
             <CampaignStatus
               state={campaign.state}
               error={campaign.run.error}
-              failedChecks={countFailedChecks(campaign.plan)}
+              review={campaign.review}
             />
           )}
         </div>
@@ -92,15 +94,94 @@ function Conversation({ campaign, userName }: { campaign: Campaign; userName: st
             ))}
             {campaign.state === "designs_ready" && (
               <AgentMessage id="designs-ready">
-                {t("designsReady", { failed: countFailedChecks(campaign.plan) })}
+                {t("designsReady", { failed: campaign.review.failedChecks })}
               </AgentMessage>
             )}
             <AgentActions campaign={campaign} />
+            {campaign.revisions.map((revision) => (
+              <RevisionMessages
+                key={revision.id}
+                revision={revision}
+                campaign={campaign}
+                userName={userName}
+              />
+            ))}
+            {campaign.state === "designs_ready" && isAllApproved(campaign.review) && (
+              <AgentMessage id="all-approved">
+                {t("allApproved", { count: campaign.review.approved })}
+              </AgentMessage>
+            )}
           </MessageScrollerContent>
         </MessageScrollerViewport>
         <MessageScrollerButton label={t("latest")} />
       </MessageScroller>
     </MessageScrollerProvider>
+  );
+}
+
+/** Something the user asked for. */
+function UserMessage({
+  id,
+  userName,
+  children,
+}: {
+  id: string;
+  userName: string;
+  children: ReactNode;
+}) {
+  const t = useTranslations("campaign.agent");
+
+  return (
+    <MessageScrollerItem messageId={`request-${id}`} scrollAnchor>
+      <Message className="gap-2">
+        <MessageAvatar className="min-w-0 self-start bg-transparent" aria-hidden>
+          <UserAvatar name={userName} />
+        </MessageAvatar>
+        <MessageContent>
+          <Bubble variant="muted" className="w-full max-w-full">
+            <BubbleContent className="w-full whitespace-pre-line">
+              <span className="sr-only">{t("you")}: </span>
+              {children}
+            </BubbleContent>
+          </Bubble>
+        </MessageContent>
+      </Message>
+    </MessageScrollerItem>
+  );
+}
+
+/** One design the user sent back, and what the agent did for it. */
+function RevisionMessages({
+  revision,
+  campaign,
+  userName,
+}: {
+  revision: Revision;
+  campaign: Campaign;
+  userName: string;
+}) {
+  const t = useTranslations("campaign");
+  const designName = useDesignName();
+  const { id, itemId, note, reasons, run } = revision;
+  const item = campaign.plan?.items.find((candidate) => candidate.id === itemId);
+
+  return (
+    <>
+      <UserMessage id={id} userName={userName}>
+        {item && <span className="block font-medium">{designName(item)}</span>}
+        {[reasons.map((reason) => t(`designs.reasons.${reason}`)).join(", "), note]
+          .filter(Boolean)
+          .join("\n")}
+      </UserMessage>
+      <MessageScrollerItem messageId={`steps-${id}`}>
+        <AgentLines lines={toRevisionLines(revision)} error={run.error} />
+      </MessageScrollerItem>
+      {run.status === "done" && (
+        <AgentMessage id={`answer-${id}`}>
+          {toRevisionReply(revision) ?? t("agent.revised")}
+        </AgentMessage>
+      )}
+    </>
   );
 }
 
@@ -119,21 +200,9 @@ function RoundMessages({
 
   return (
     <>
-      <MessageScrollerItem messageId={`request-${key}`} scrollAnchor>
-        <Message className="gap-2">
-          <MessageAvatar className="min-w-0 self-start bg-transparent" aria-hidden>
-            <UserAvatar name={userName} />
-          </MessageAvatar>
-          <MessageContent>
-            <Bubble variant="muted" className="w-full max-w-full">
-              <BubbleContent className="w-full whitespace-pre-line">
-                <span className="sr-only">{t("you")}: </span>
-                {request}
-              </BubbleContent>
-            </Bubble>
-          </MessageContent>
-        </Message>
-      </MessageScrollerItem>
+      <UserMessage id={key} userName={userName}>
+        {request}
+      </UserMessage>
       {first && campaign.run.error !== "goal_declined" && (
         <AgentMessage id="intro">{t("intro")}</AgentMessage>
       )}
