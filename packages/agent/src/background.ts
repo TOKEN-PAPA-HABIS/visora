@@ -23,7 +23,8 @@ type BackgroundDeps = { db: Database; storage: Storage } & ImageProviders;
 
 /**
  * Makes the pictures behind **Assets**. The same request gives the same picture without asking the
- * provider again, so repeating a turn costs nothing.
+ * provider again, so repeating a turn costs nothing. Only a picture of the `fallback` is not kept in
+ * place of the provider's: the next request asks the provider again.
  *
  * The cache is shared by all brands. A brand that uses the picture stores its own copy, because
  * removing a Media file also deletes what is behind its key.
@@ -37,15 +38,15 @@ export function createBackgrounds({ db, storage, provider, fallback }: Backgroun
   }
 
   /**
-   * Returns the hash to `read` the picture with. The `fallback` steps in for every problem but a
-   * refused prompt, which another scene solves.
+   * Returns the hash to `read` the picture with. The `fallback` steps in for every problem, also a
+   * refused prompt, so an error always comes from the last provider that could help.
    */
   async function make(request: BackgroundRequest): Promise<string> {
     if (!fallback) return makeWith(provider, request);
     try {
       return await makeWith(provider, request);
     } catch (error) {
-      if (!APICallError.isInstance(error) || error.statusCode === 400) throw error;
+      if (!APICallError.isInstance(error)) throw error; // The run was stopped.
       console.warn(
         `[agent] ${provider.model} made no background, using ${fallback.model}: ${describeError(error)}`,
       );

@@ -216,19 +216,23 @@ test("without credit the free model makes the picture, and the paid one is asked
   expect(free.requests).toHaveLength(1);
 });
 
-test("the free model also steps in when the paid one stays down, but not for a refused prompt", async () => {
+test("the free model steps in when the paid one stays down or refuses; its own refusal reaches the agent", async () => {
   const down = cloudflareWith(paid, new Error("offline"), refusesPaid(500, 7000));
-  const free = cloudflare(answers(await picture()));
+  const image = await picture();
+  const free = cloudflare(answers(image), answers(image), refuses(400, 3030, "Prompt was flagged"));
   const deps = { db, storage: createMemoryStorage(), fallback: free.provider };
   await createBackgrounds({ ...deps, provider: down.provider }).make(scene("A harbour"));
   expect(down.requests).toHaveLength(2);
   expect(free.requests).toHaveLength(1);
 
-  const refused = cloudflareWith(paid, refusesPaid(400, 7003, "Prompt was flagged"));
-  await expect(
-    createBackgrounds({ ...deps, provider: refused.provider }).make(scene("A market")),
-  ).rejects.toThrow("Prompt was flagged");
-  expect(free.requests).toHaveLength(1);
+  const refusing = cloudflareWith(paid, refusesPaid(400, 7003), refusesPaid(400, 7003));
+  const { make } = createBackgrounds({ ...deps, provider: refusing.provider });
+  await make(scene("A market"));
+  expect(free.requests).toHaveLength(2);
+  await expect(make(scene("A cellar"))).rejects.toMatchObject({
+    statusCode: 400,
+    message: "Prompt was flagged",
+  });
 });
 
 test("only a paid model has a fallback", () => {

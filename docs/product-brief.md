@@ -238,7 +238,7 @@ Model names come from env (`AGENT_MODEL`, `QC_MODEL`, `IMAGE_PROVIDER`, `IMAGE_M
   | **FLUX 3.1 Fast** | 6 to 8 s         | at most $0.024                                | Closest to the brand's colours, calm behind the texts                     |
   | Nano Banana 3, 2K | 13 to 28 s       | about $0.05                                   | The richest pictures, but busier and slow for a live demo                 |
   - The difference is clear for a bright brand and small for a dark one, where the **Layout** shades much of the picture.
-  - Klein 4B stays as the fallback, so an empty credit balance never stops a campaign. The balance is prepaid without automatic top-up, so the cost has a hard limit.
+  - Klein 4B stays as the fallback (ADR 0015), so an empty credit balance does not stop a campaign. The balance is prepaid without automatic top-up, so the cost has a hard limit.
 
 - **Credentials and budget**: Anthropic usage runs on the monthly API credits of the owner's Claude Max plan, claimed into one team Console organisation with `prod` and `dev` workspaces, each with its own spend limit and API key (e.g. $60 / $40). Subscription OAuth tokens are never used in the app.
 
