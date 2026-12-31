@@ -41,8 +41,11 @@ export type SignedUpload = {
 export type Storage = {
   /** A link that accepts one file of exactly this type and size. */
   signUpload(key: string, file: { mime: string; sizeBytes: number }): Promise<SignedUpload>;
-  /** A link to view the file, valid for 30 to 60 minutes. */
-  signDownload(key: string): Promise<string>;
+  /**
+   * A link to view the file, valid for 30 to 60 minutes. With `saveAs` (from `toFileName`) the
+   * browser saves the file under that name instead.
+   */
+  signDownload(key: string, saveAs?: string): Promise<string>;
   /** In bytes; null when there is no such file. */
   size(key: string): Promise<number | null>;
   /** Null when there is no such file. */
@@ -93,10 +96,12 @@ export function createStorage(config: StorageConfig): Storage {
       };
     },
 
-    signDownload(Key) {
+    signDownload(Key, saveAs) {
       // The same link for half an hour. A page that polls would otherwise load every image again.
       const window = (DOWNLOAD_SECONDS * 1000) / 2;
-      return getSignedUrl(publicClient, new GetObjectCommand({ Bucket, Key }), {
+      const ResponseContentDisposition = saveAs && `attachment; filename="${saveAs}"`;
+      const command = new GetObjectCommand({ Bucket, Key, ResponseContentDisposition });
+      return getSignedUrl(publicClient, command, {
         expiresIn: DOWNLOAD_SECONDS,
         signingDate: new Date(Math.floor(Date.now() / window) * window),
       });

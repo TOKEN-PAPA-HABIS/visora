@@ -3,7 +3,7 @@ import { agentRun, approval } from "@visora/db/schema/agent";
 import { user } from "@visora/db/schema/auth";
 import { brand, brandKit, media, product } from "@visora/db/schema/brand";
 import { asset, campaign } from "@visora/db/schema/campaign";
-import { backgroundCache } from "@visora/db/schema/output";
+import { backgroundCache, campaignExport, exportItem } from "@visora/db/schema/output";
 import { createTestDatabase } from "@visora/db/testing";
 import { sampleBrand } from "@visora/design-doc/samples";
 import { createMemoryStorage } from "@visora/storage/memory";
@@ -11,6 +11,7 @@ import { APICallError } from "ai";
 import { MockLanguageModelV4 } from "ai/test";
 import { afterAll, beforeAll, beforeEach, expect, setDefaultTimeout, test } from "bun:test";
 import { and, eq } from "drizzle-orm";
+import { unzipSync } from "fflate";
 import sharp from "sharp";
 
 import { createBackgrounds } from "../src/background";
@@ -20,6 +21,7 @@ import {
   createAgent,
   createBrandCheck,
   createCampaignRun,
+  createExports,
   createRevisionRun,
 } from "../src/index";
 
@@ -1213,4 +1215,54 @@ test("a revision changes no other design, and none that was left out in the mean
   await db.update(asset).set({ status: "discarded" }).where(eq(asset.id, mine));
   const { run: next } = await work(await queueRevision(brandId, campaignId, mine));
   expect(next).toMatchObject({ status: "done", steps: [] });
+});
+
+test("a ZIP holds the approved versions, each under its own name", async () => {
+  const { campaignId, runId, ids } = await approvedCampaign(() => [item(), item()]);
+  const [first, second] = ids as [string, string];
+  await work(
+    runId,
+    uses(background(first), background(second)),
+    uses(render(first, "feed-text"), render(second, "feed-text")),
+    uses(check(first), check(second)),
+  );
+  const made = await designs(campaignId);
+  const queue = async () => {
+    const [queued] = await db
+      .insert(campaignExport)
+      .values({ campaignId, format: "zip" })
+      .returning();
+    const exportId = queued!.id;
+    await db
+      .insert(exportItem)
+      .values(
+        made.map(({ currentVersionId }) => ({ exportId, assetVersionId: currentVersionId! })),
+      );
+    return exportId;
+  };
+  const find = (id: string) => db.query.campaignExport.findFirst({ where: { id } });
+  const exports = createExports({ db, storage, log: { error() {} } });
+
+  const exportId = await queue();
+  await exports.build(exportId);
+  // A late job of the same export changes nothing.
+  await exports.giveUp(exportId);
+  const ready = await find(exportId);
+  expect(ready).toMatchObject({ status: "ready" });
+  const files = unzipSync((await storage.read(ready!.storageKey!))!);
+  const name = Object.keys(files)[0]!;
+  expect(name).toEndWith("_kenalkan-kopi-susu_feed_kenalan-dengan-rasanya.png");
+  expect(Object.keys(files)).toEqual([name, name.replace(".png", "_2.png")]);
+  for (const [index, bytes] of Object.values(files).entries()) {
+    const { storageKey } = made[index]!.currentVersion!.render!;
+    expect(Bun.hash(bytes)).toBe(Bun.hash((await storage.read(storageKey))!));
+  }
+
+  // A file that cannot be read: the queue tries again, and gives up in the end.
+  const broken = await queue();
+  await storage.delete(made[0]!.currentVersion!.render!.storageKey);
+  await expect(exports.build(broken)).rejects.toThrow("missing in storage");
+  expect(await find(broken)).toMatchObject({ status: "queued" });
+  await exports.giveUp(broken);
+  expect(await find(broken)).toMatchObject({ status: "failed" });
 });

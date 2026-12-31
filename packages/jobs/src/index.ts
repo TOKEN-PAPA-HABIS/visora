@@ -17,8 +17,13 @@ const LOST_RUN_QUEUE = "agent-run-lost";
 const PHOTO_QUEUE = "photo-check";
 const LOST_PHOTO_QUEUE = "photo-check-lost";
 
+/** One job builds one ZIP for the user to download. */
+const EXPORT_QUEUE = "export";
+const LOST_EXPORT_QUEUE = "export-lost";
+
 type RunJob = { runId: string };
 type PhotoJob = { mediaId: string };
+type ExportJob = { exportId: string };
 
 const sharedOptions = {
   // A worker that dies stops sending heartbeats, and the job is retried.
@@ -40,6 +45,13 @@ const photoQueueOptions = {
   retryLimit: 3,
   deadLetter: LOST_PHOTO_QUEUE,
 };
+const exportQueueOptions = {
+  ...sharedOptions,
+  expireInSeconds: 2 * 60,
+  // The user waits for it, and can ask again.
+  retryLimit: 2,
+  deadLetter: LOST_EXPORT_QUEUE,
+};
 
 async function startBoss(env: DatabaseConfig, options: ConstructorOptions) {
   const boss = new PgBoss({ connectionString: env.DATABASE_URL, schedule: false, ...options });
@@ -54,6 +66,9 @@ async function startBoss(env: DatabaseConfig, options: ConstructorOptions) {
   await boss.createQueue(LOST_PHOTO_QUEUE);
   await boss.createQueue(PHOTO_QUEUE, photoQueueOptions);
   await boss.updateQueue(PHOTO_QUEUE, photoQueueOptions);
+  await boss.createQueue(LOST_EXPORT_QUEUE);
+  await boss.createQueue(EXPORT_QUEUE, exportQueueOptions);
+  await boss.updateQueue(EXPORT_QUEUE, exportQueueOptions);
   return boss;
 }
 
@@ -68,6 +83,8 @@ export type JobQueue = {
   enqueueRun(tx: Transaction, runId: string): Promise<void>;
   /** Queues the **Photo check** of a product photo. */
   enqueuePhotoCheck(tx: Transaction, mediaId: string): Promise<void>;
+  /** Queues the building of a ZIP. */
+  enqueueExport(tx: Transaction, exportId: string): Promise<void>;
   stop(): Promise<void>;
 };
 
@@ -92,6 +109,7 @@ export function createJobQueue(env: DatabaseConfig): JobQueue {
     enqueueRun: (tx, runId) =>
       send(tx, RUN_QUEUE, { runId } satisfies RunJob, { singletonKey: runId }),
     enqueuePhotoCheck: (tx, mediaId) => send(tx, PHOTO_QUEUE, { mediaId } satisfies PhotoJob),
+    enqueueExport: (tx, exportId) => send(tx, EXPORT_QUEUE, { exportId } satisfies ExportJob),
     async stop() {
       await (await started)?.stop();
     },
@@ -106,6 +124,9 @@ export type JobHandlers = {
   checkPhoto(mediaId: string, signal: AbortSignal): Promise<void>;
   /** Called once a photo's job has used up its retries. */
   giveUpPhoto(mediaId: string): Promise<void>;
+  buildExport(exportId: string): Promise<void>;
+  /** Called once the job of an export has used up its retries. */
+  giveUpExport(exportId: string): Promise<void>;
 };
 
 /** The working side, for `apps/worker`. */
@@ -137,6 +158,10 @@ export async function startWorker(env: DatabaseConfig, handlers: JobHandlers) {
     { localConcurrency: 2, pollingIntervalSeconds: 1 },
   );
   await work<PhotoJob>(LOST_PHOTO_QUEUE, ({ mediaId }) => handlers.giveUpPhoto(mediaId));
+  await work<ExportJob>(EXPORT_QUEUE, ({ exportId }) => handlers.buildExport(exportId), {
+    pollingIntervalSeconds: 1,
+  });
+  await work<ExportJob>(LOST_EXPORT_QUEUE, ({ exportId }) => handlers.giveUpExport(exportId));
 
   return {
     /** Waits up to `timeoutSeconds` for running jobs, then returns them to the queue. */

@@ -2,7 +2,7 @@
 
 import { useMutation } from "@tanstack/react-query";
 import type { Campaign, PlanItem } from "@visora/api/contracts/campaign";
-import { Alert, AlertDescription, AlertTitle } from "@visora/ui/components/alert";
+import { Alert, AlertAction, AlertDescription, AlertTitle } from "@visora/ui/components/alert";
 import { Button } from "@visora/ui/components/button";
 import { CheckIcon, CircleCheckIcon } from "lucide-react";
 import { useTranslations } from "next-intl";
@@ -12,8 +12,10 @@ import { orpc } from "@/utils/orpc";
 import { CampaignHeading } from "./campaign-heading";
 import { isAllApproved } from "./campaign-status";
 import { DesignCard } from "./design-card";
+import { useZipDownload } from "./use-download";
 import { useProblemText } from "./use-problem-text";
 import { useReloadCampaign } from "./use-reload-campaign";
+import { ZipButton } from "./zip-button";
 
 const SECTION = "campaign-designs";
 
@@ -34,11 +36,7 @@ export function CampaignDesigns({ campaign }: { campaign: Campaign }) {
       <div className="flex flex-1 flex-col gap-6 p-6">
         <CampaignHeading plan={plan} />
         {state === "designs_ready" && isAllApproved(review) && (
-          <Alert variant="success" role="status">
-            <CircleCheckIcon />
-            <AlertTitle>{t("allApproved.title", { count: review.approved })}</AlertTitle>
-            <AlertDescription>{t("allApproved.text")}</AlertDescription>
-          </Alert>
+          <AllApproved campaignId={id} count={review.approved} />
         )}
         <ul className="flex flex-wrap items-start gap-x-8 gap-y-6">
           {plan?.items.map((item) => (
@@ -59,6 +57,27 @@ export function CampaignDesigns({ campaign }: { campaign: Campaign }) {
   );
 }
 
+function AllApproved({ campaignId, count }: { campaignId: string; count: number }) {
+  const t = useTranslations("campaign.designs");
+  const download = useZipDownload();
+  const problem = useProblemText()(download.error, t("download.failed"));
+
+  return (
+    <Alert variant="success" role="status">
+      <CircleCheckIcon />
+      <AlertTitle>{t("allApproved.title", { count })}</AlertTitle>
+      <AlertDescription>
+        {t("allApproved.text")}
+        {problem && <p className="text-danger-foreground">{problem}</p>}
+      </AlertDescription>
+      {/* On a phone the button goes below the text. */}
+      <AlertAction className="max-sm:col-start-2 max-sm:col-end-4 max-sm:row-start-3 max-sm:mt-2 max-sm:justify-self-start">
+        <ZipButton campaignId={campaignId} count={count} download={download} />
+      </AlertAction>
+    </Alert>
+  );
+}
+
 /** Where the user stands, and the one button for every design that needs no other decision. */
 function ReviewBar({
   campaignId,
@@ -66,6 +85,7 @@ function ReviewBar({
   review: { total, approved },
 }: Pick<Campaign, "review"> & { campaignId: string; items: PlanItem[] }) {
   const t = useTranslations("campaign.designs.reviewBar");
+  const tDownload = useTranslations("campaign.designs.download");
   const problemText = useProblemText();
   const approve = useMutation(orpc.asset.approve.mutationOptions(useReloadCampaign()));
   const designs = items.flatMap(({ id, design, review }) =>
@@ -73,7 +93,8 @@ function ReviewBar({
       ? { assetId: id, versionId: design.versionId }
       : [],
   );
-  const problem = problemText(approve.error);
+  const download = useZipDownload();
+  const problem = problemText(approve.error) ?? problemText(download.error, tDownload("failed"));
 
   return (
     <div className="sticky bottom-0 border-t bg-background/95 p-4 backdrop-blur-xs sm:px-6">
@@ -91,22 +112,31 @@ function ReviewBar({
             </p>
           )}
         </div>
-        {designs.length > 0 && (
-          <Button
-            type="button"
-            className="sm:shrink-0"
-            loading={approve.isPending}
-            focusableWhenDisabled
-            onClick={() => {
-              approve.mutate({ campaignId, designs });
-              // The button goes away with the last design.
-              document.getElementById(SECTION)?.focus({ preventScroll: true });
-            }}
-          >
-            <CheckIcon />
-            {t("approveAll", { count: designs.length })}
-          </Button>
-        )}
+        <div className="flex flex-col gap-2 sm:shrink-0 sm:flex-row">
+          {approved > 0 && (
+            <ZipButton
+              variant="outline"
+              campaignId={campaignId}
+              count={approved}
+              download={download}
+            />
+          )}
+          {designs.length > 0 && (
+            <Button
+              type="button"
+              loading={approve.isPending}
+              focusableWhenDisabled
+              onClick={() => {
+                approve.mutate({ campaignId, designs });
+                // The button goes away with the last design.
+                document.getElementById(SECTION)?.focus({ preventScroll: true });
+              }}
+            >
+              <CheckIcon />
+              {t("approveAll", { count: designs.length })}
+            </Button>
+          )}
+        </div>
       </div>
     </div>
   );

@@ -161,7 +161,7 @@ Online sellers who make their own content need regular promotional material in m
 
 Every tool input is validated with **Zod**. Export and scheduling accept only approved assets, enforced in the tool code, not just in the prompt or UI.
 
-Export is **download only** (PNG per asset, or a ZIP of all approved assets in a campaign, built by the worker, stored in object storage and served by a presigned URL) [DECIDED, grill 2026-12-16]. Google Drive export is on hold: a service account cannot upload to a personal Gmail Drive, and per-user OAuth is too much setup for the MVP.
+Export is **download only** (PNG per asset, or a ZIP of all approved assets in a campaign, built by the worker, stored in object storage and served by a presigned URL) [DECIDED, grill 2026-12-16]. Buttons take the place of Figma's export dialog, because downloading is the only choice (2027-01-01). Google Drive export is on hold: a service account cannot upload to a personal Gmail Drive, and per-user OAuth is too much setup for the MVP.
 
 ### 5.5 Agent flow
 

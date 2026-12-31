@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, expect, setSystemTime, test } from "bun:test";
 import { S3Client, DeleteBucketCommand, ListObjectsV2Command } from "@aws-sdk/client-s3";
 
+import { toFileName } from "../src/file-name";
 import { type StorageConfig, createStorage, setUpBucket } from "../src/index";
 
 // Runs against the real server (`bun run storage:start`), because signing is what can go wrong.
@@ -51,6 +52,16 @@ test("the browser uploads and views a file through signed links", async () => {
   const viewed = await fetch(await storage.signDownload("a/upload"));
   expect(viewed.headers.get("content-type")).toBe("image/png");
   expect(await viewed.bytes()).toEqual(bytes);
+});
+
+test("a file can be saved under another name", async () => {
+  await storage.write("a/render.png", bytes, "image/png");
+  const name = toFileName(["Kopi Senja", "Promo 12.12!", "Café “Déjà vu”", "…"], "png");
+  expect(name).toBe("kopi-senja_promo-12-12_cafe-deja-vu.png");
+  const saved = await fetch(await storage.signDownload("a/render.png", name));
+  expect(saved.headers.get("content-disposition")).toBe(`attachment; filename="${name}"`);
+  expect(await saved.bytes()).toEqual(bytes);
+  expect(toFileName(["コーヒー"], "zip")).toBe("visora.zip");
 });
 
 test("an upload link accepts only the type and size it was made for", async () => {

@@ -34,7 +34,7 @@ export const campaignExport = pgTable(
       .notNull()
       .references(() => campaign.id, { onDelete: "cascade" }),
     format: exportFormat("format").notNull(),
-    // Null until the worker has stored the file.
+    // Null until the worker has stored the ZIP, and always for a PNG.
     storageKey: text("storage_key"),
     status: exportStatus("status").default("queued").notNull(),
     createdAt: createdAt(),

@@ -641,7 +641,8 @@
         "revise": "Revise",
         "discard": "Leave out",
         "undoApproval": "Undo approval",
-        "useAgain": "Use again"
+        "useAgain": "Use again",
+        "download": "Download PNG"
       },
       "hints": {
         "failed": "You cannot approve this one yet. Ask for a revision, or leave it out.",
@@ -675,7 +676,12 @@
       },
       "allApproved": {
         "title": "{count, plural, one {# design} other {# designs}} approved",
-        "text": "You approved every design you use in this campaign."
+        "text": "Download them all at once, or one by one below each design."
+      },
+      "download": {
+        "zip": "Download ZIP ({count, plural, one {# design} other {# designs}})",
+        "making": "Preparing the ZIP…",
+        "failed": "The download did not work. Check your internet connection and try again."
       }
     },
     "notFound": {
