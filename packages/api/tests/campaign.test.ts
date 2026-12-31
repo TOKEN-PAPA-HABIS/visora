@@ -2,6 +2,7 @@ import type { Database } from "@visora/db";
 import { agentRun, agentStep, approval } from "@visora/db/schema/agent";
 import { brandKit, media, product } from "@visora/db/schema/brand";
 import { asset, assetVersion, campaign } from "@visora/db/schema/campaign";
+import { campaignExport } from "@visora/db/schema/output";
 import { createTestDatabase } from "@visora/db/testing";
 import type { AssetCopy } from "@visora/design-doc/schema";
 import { afterAll, beforeAll, expect, test } from "bun:test";
@@ -23,7 +24,11 @@ const GOAL = "Diskon 20% semua kopi susu";
 async function seller({ approvedKit = true } = {}) {
   const queued: string[] = [];
   const client = await signedInClient(db, {
-    jobs: { ...noQueue, enqueueRun: async (_, runId) => void queued.push(runId) },
+    jobs: {
+      ...noQueue,
+      enqueueRun: async (_, runId) => void queued.push(runId),
+      enqueueExport: async (_, exportId) => void queued.push(exportId),
+    },
   });
   const { id: brandId } = await client.brand.save({
     name: "Kopi Senja",
@@ -784,4 +789,46 @@ test("nobody decides about another account's designs, or without saying what to 
   await expect(
     client.asset.revise({ ...designs[0]!, request: { note: null, reasons: [] } }),
   ).rejects.toMatchObject({ code: "BAD_REQUEST" });
+});
+
+test("only approved designs can be downloaded, one by one or together", async () => {
+  const { client, campaignId, queued, designs } = await designed(true, true, false);
+  const [first, second, failed] = [designs[0]!, designs[1]!, designs[2]!];
+  const notApproved = { code: "ASSET_NOT_APPROVED" };
+  await expect(client.export.zip({ campaignId })).rejects.toMatchObject(notApproved);
+  await expect(client.export.png(first)).rejects.toMatchObject(notApproved);
+  await expect(client.export.png(failed)).rejects.toMatchObject(notApproved);
+
+  await client.asset.approve({ campaignId, designs: [first, second] });
+  const { url } = await client.export.png(first);
+  expect(url).toContain(`${first.assetId}.png`);
+  expect(url).toMatch(/saveAs=kopi-senja_.+_feed_.+\.png$/);
+
+  const { exportId } = await client.export.zip({ campaignId });
+  expect(queued).toEqual([exportId]);
+  expect(await client.export.get({ exportId })).toEqual({ status: "queued" });
+  // It keeps what was approved at that moment.
+  await client.asset.reopen(second);
+  const stored = await db.query.campaignExport.findFirst({
+    where: { id: exportId },
+    with: { assetVersions: true },
+  });
+  expect(stored!.assetVersions.map(({ id }) => id).toSorted()).toEqual(
+    [first.versionId, second.versionId].toSorted(),
+  );
+  await db
+    .update(campaignExport)
+    .set({ status: "ready", storageKey: "tmp/exports/a.zip" })
+    .where(eq(campaignExport.id, exportId));
+  expect(await client.export.get({ exportId })).toMatchObject({
+    status: "ready",
+    url: expect.stringMatching(/saveAs=kopi-senja_.+\.zip$/),
+  });
+
+  const { client: other } = await seller();
+  await expect(other.export.png(first)).rejects.toMatchObject({ code: "ASSET_NOT_FOUND" });
+  await expect(other.export.zip({ campaignId })).rejects.toMatchObject({
+    code: "CAMPAIGN_NOT_FOUND",
+  });
+  await expect(other.export.get({ exportId })).rejects.toMatchObject({ code: "EXPORT_NOT_FOUND" });
 });

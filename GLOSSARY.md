@@ -104,7 +104,11 @@ _Avoid_: Event, message, log line
 An **Agent run** stopped because an AI provider's quota or credit ran out. It resumes without losing progress.
 _Avoid_: Failed run, stuck run
 
-### Calendar and limits
+### Export, calendar and limits
+
+**Export**:
+A file with approved **Assets** that the user downloads: one as a PNG, or all of a **Campaign** as a ZIP. It holds the versions that were approved at that moment.
+_Avoid_: Publication, share
 
 **Scheduled post**:
 An approved **Asset** placed at its publish time in the content calendar as a reminder, created from its **Plan item**. The user marks it posted; the app never publishes it.

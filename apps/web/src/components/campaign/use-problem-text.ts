@@ -5,10 +5,13 @@ import { useTranslations } from "next-intl";
 /** What to tell the user when a change to the campaign failed. */
 export function useProblemText() {
   const t = useTranslations();
-  return (error: Error | null) => {
+  /** `failed` replaces the general text for an error the procedure does not declare. */
+  return (error: Error | null, failed?: string) => {
     if (!error) return null;
     // Only an error the procedure declares says something about the campaign.
-    if (!(error instanceof ORPCError && error.defined)) return t("campaign.agent.actionFailed");
+    if (!(error instanceof ORPCError && error.defined)) {
+      return failed ?? t("campaign.agent.actionFailed");
+    }
     switch (error.code) {
       case "CAMPAIGN_LIMIT":
         return t("goalBox.problems.CAMPAIGN_LIMIT", { limit: MAX_CAMPAIGNS_PER_MONTH });

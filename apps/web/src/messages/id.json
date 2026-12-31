@@ -641,7 +641,8 @@
         "revise": "Revisi",
         "discard": "Tidak dipakai",
         "undoApproval": "Batalkan persetujuan",
-        "useAgain": "Pakai lagi"
+        "useAgain": "Pakai lagi",
+        "download": "Unduh PNG"
       },
       "hints": {
         "failed": "Belum bisa disetujui. Minta revisi, atau tandai tidak dipakai.",
@@ -675,7 +676,11 @@
       },
       "allApproved": {
         "title": "{count} desain disetujui",
-        "text": "Semua desain yang Anda pakai di kampanye ini sudah disetujui."
+        "text": "Unduh semuanya sekaligus, atau satu per satu di bawah tiap desain."
+      },
+      "download": {
+        "zip": "Unduh ZIP ({count} desain)",
+        "failed": "ZIP-nya belum bisa dibuat. Coba lagi sebentar lagi."
       }
     },
     "notFound": {

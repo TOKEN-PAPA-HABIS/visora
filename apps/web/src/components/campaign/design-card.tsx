@@ -17,6 +17,7 @@ import { orpc } from "@/utils/orpc";
 import { DesignNotes } from "./design-notes";
 import { RevisionDialog } from "./revision-dialog";
 import { useDesignName } from "./use-design-name";
+import { usePngDownload } from "./use-download";
 import { useKeepFocus } from "./use-keep-focus";
 import { useProblemText } from "./use-problem-text";
 import { useReloadCampaign } from "./use-reload-campaign";
@@ -197,7 +198,8 @@ function DesignActions({
   const reopen = useMutation(orpc.asset.reopen.mutationOptions(reload));
   const retry = useMutation(orpc.asset.retryRevision.mutationOptions(reload));
   const resume = useMutation(orpc.agentRun.resume.mutationOptions(reload));
-  const all = [approve, discard, reopen, retry, resume];
+  const download = usePngDownload();
+  const all = [approve, discard, reopen, retry, resume, download];
   const busy = all.some(({ isPending }) => isPending);
   /** Only the last click counts, and nothing while another one is on its way. */
   const start = (run: () => void) => () => {
@@ -295,6 +297,16 @@ function DesignActions({
             </Button>
             {leaveOut}
           </>
+        )}
+        {review === "approved" && (
+          <Button
+            {...small}
+            variant="outline"
+            loading={download.isPending}
+            onClick={start(() => download.mutate(input))}
+          >
+            {t("actions.download")}
+          </Button>
         )}
         {(review === "approved" || review === "discarded") && (
           <Button

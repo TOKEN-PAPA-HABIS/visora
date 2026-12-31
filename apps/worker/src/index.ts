@@ -6,6 +6,7 @@ import {
   createBrandKitRun,
   createCampaignRun,
   createCutouts,
+  createExports,
   createImageProviders,
   createModels,
   createPhotoCheck,
@@ -45,11 +46,14 @@ const photos = createPhotoCheck({
   findCutout: createCutouts({ db, storage, cutOut }),
   model: models.qc,
 });
+const exports = createExports({ db, storage });
 const worker = await startWorker(ENV, {
   continueRun: agent.continueRun,
   giveUpRun: agent.giveUp,
   checkPhoto: photos.check,
   giveUpPhoto: photos.giveUp,
+  buildExport: exports.build,
+  giveUpExport: exports.giveUp,
 });
 
 const images = ENV.IMAGE_PROVIDER === "stub" ? "stub" : ENV.IMAGE_MODEL;

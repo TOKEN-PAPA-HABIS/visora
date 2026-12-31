@@ -10,7 +10,7 @@ export function createMemoryStorage() {
       headers: { "content-type": mime },
       expiresAt: new Date(Date.now() + 60_000),
     }),
-    signDownload: async (key) => `memory:${key}`,
+    signDownload: async (key, saveAs) => `memory:${key}${saveAs ? `?saveAs=${saveAs}` : ""}`,
     size: async (key) => files.get(key)?.bytes.byteLength ?? null,
     read: async (key) => files.get(key)?.bytes ?? null,
     write: async (key, bytes, mime) => void files.set(key, { bytes, mime }),

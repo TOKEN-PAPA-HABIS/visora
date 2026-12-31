@@ -7,7 +7,7 @@ export type Context = {
   session: Session | null;
   db: Database;
   /** Hands work to the worker. */
-  jobs: Pick<JobQueue, "enqueueRun" | "enqueuePhotoCheck">;
+  jobs: Omit<JobQueue, "stop">;
   storage: Storage;
   /** The placeholder state a developer chose. The app sets it in local development only. */
   placeholder?: string;

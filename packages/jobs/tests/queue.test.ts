@@ -19,14 +19,19 @@ afterAll(async () => {
   await database.drop();
 });
 
-async function work(
-  continueRun: JobHandlers["continueRun"],
-  photos: Partial<Pick<JobHandlers, "checkPhoto" | "giveUpPhoto">> = {},
-) {
+async function work(continueRun: JobHandlers["continueRun"], others: Partial<JobHandlers> = {}) {
   const nothing = async () => {};
   const worker = await startWorker(
     { DATABASE_URL: database.url },
-    { continueRun, giveUpRun: nothing, checkPhoto: nothing, giveUpPhoto: nothing, ...photos },
+    {
+      continueRun,
+      giveUpRun: nothing,
+      checkPhoto: nothing,
+      giveUpPhoto: nothing,
+      buildExport: nothing,
+      giveUpExport: nothing,
+      ...others,
+    },
   );
   workers.push(worker);
   return worker;
@@ -95,6 +100,21 @@ test("a job still running when the worker stops goes to the next worker", async 
   await work(async (runId) => received.resolve(runId));
   expect(await received.promise).toBe("interrupted");
 }, 20_000);
+
+test("an export that cannot be made is tried again, and given up in the end", async () => {
+  await database.db.transaction((tx) => queue.enqueueExport(tx, "zip"));
+  let tries = 0;
+  const givenUp = Promise.withResolvers<string>();
+  await work(async () => {}, {
+    buildExport: async () => {
+      tries++;
+      throw new Error("storage is down");
+    },
+    giveUpExport: async (exportId) => givenUp.resolve(exportId),
+  });
+  expect(await givenUp.promise).toBe("zip");
+  expect(tries).toBe(3);
+}, 40_000);
 
 test("a photo that cannot be checked is tried again, and given up in the end", async () => {
   await database.db.transaction((tx) => queue.enqueuePhotoCheck(tx, "photo"));

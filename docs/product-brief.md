@@ -154,14 +154,15 @@ Online sellers who make their own content need regular promotional material in m
 | `generate_background` | Text-free background via the image provider (see 5.7)                                                                   | External API        |
 | `render_template`     | Compose background + product cut-out + text + logo onto a **Layout** as a layered document (JSON), then a PNG; store it | File write          |
 | `run_brand_qc`        | Contrast, text size, stray text (vision), spelling, off-palette colours                                                 | Local compute + API |
-| `export_assets`       | Build a PNG or ZIP of **approved** assets for download                                                                  | File write          |
 | `schedule_post`       | Put an approved asset on the calendar at its plan item's publish time                                                   | DB write            |
+
+The proposal also names `export_assets`. It is not a tool: the user downloads with a button (ADR 0016).
 
 `render_template` keeps its proposal name, but what it renders is a **Layout**; there is no user-facing template system (ADR 0003).
 
-Every tool input is validated with **Zod**. Export and scheduling accept only approved assets, enforced in the tool code, not just in the prompt or UI.
+Every tool input is validated with **Zod**. Export and scheduling accept only approved assets, enforced on the server, not just in the prompt or UI.
 
-Export is **download only** (PNG per asset, or a ZIP of all approved assets in a campaign, built by the worker, stored in object storage and served by a presigned URL) [DECIDED, grill 2026-12-16]. Google Drive export is on hold: a service account cannot upload to a personal Gmail Drive, and per-user OAuth is too much setup for the MVP.
+Export is **download only** (PNG per asset, or a ZIP of all approved assets in a campaign, built by the worker, stored in object storage and served by a presigned URL) [DECIDED, grill 2026-12-16]. Buttons take the place of Figma's export dialog, because downloading is the only choice (2027-01-01). Google Drive export is on hold: a service account cannot upload to a personal Gmail Drive, and per-user OAuth is too much setup for the MVP.
 
 ### 5.5 Agent flow
 
@@ -178,7 +179,8 @@ Export is **download only** (PNG per asset, or a ZIP of all approved assets in a
    -> GATE 3 (approval kind: asset): review each asset (approve / reject + note)
         -> rejected? agent regenerates ONLY that asset, with the note as input
         -> editing an approved asset voids its approval and re-runs QC
-   -> [Agent] export_assets + schedule_post (approved assets only; plan items with a publish time)
+   -> [Agent] schedule_post (approved assets only; plan items with a publish time)
+[User] download a PNG per approved asset, or a ZIP of all of them
 ```
 
 The UI shows five campaign stages [DECIDED]: **Tujuan → Rencana → Desain → Cek → Ekspor** (goal → plan → design → review → export).
@@ -527,7 +529,7 @@ Decided constraints [DECIDED, domain 2026-12-21]:
 4. The user decides in the UI. `approval.decide` saves the decision and **enqueues a resume job**. The worker appends a tool result carrying the decision (plus revision note or plan edits) and continues the loop. Runs survive refreshes and restarts.
 5. Heavy steps (generate + render + QC) run in parallel per asset, with at most 2 QC retries and a background cache keyed by prompt hash.
 6. The UI reads progress by **polling `agent_step` every 1 to 2 seconds** while a run is active [DECIDED, grill 2026-12-16]. Streaming is considered only if time remains after the feature freeze.
-7. Permanent actions (export, scheduling) run **only** for assets whose approval is `approved`, enforced in tool code.
+7. Permanent actions (export, scheduling) run **only** for assets whose approval is `approved`, enforced on the server.
 8. A provider quota or credit error moves the run to a resumable state, not `failed` (5.6).
 
 ### 8.4 Server PNG renderer [DECIDED, ADR 0011]

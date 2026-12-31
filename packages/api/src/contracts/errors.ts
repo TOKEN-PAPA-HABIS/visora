@@ -59,6 +59,9 @@ export const errors = {
   ASSET_CHANGED: { status: 409, message: "The design is no longer what the user saw" },
   BRAND_CHECK_FAILED: { status: 409, message: "A design that failed its check cannot be approved" },
   REVISION_LIMIT: { status: 429, message: "No revisions left for this design" },
+  ASSET_NOT_APPROVED: { status: 409, message: "Only an approved design can be downloaded" },
+
+  EXPORT_NOT_FOUND: { status: 404, message: "No such export in this brand" },
 
   RUN_NOT_FOUND: { status: 404, message: "No such agent run in this brand" },
   RUN_NOT_PAUSED: { status: 409, message: "Only a paused run can be resumed" },

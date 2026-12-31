@@ -225,7 +225,7 @@ erDiagram
 - `agent_run.asset_id` is set only for `kind = revision`; `campaign_id` is null only for `kind = brand_kit` (CHECK constraint).
 - `agent_step` is the activity log the UI polls; `(run_id, seq)` is unique. `tool_call_id` links a step to its call in `agent_run.messages`: a step whose call is not in there belongs to a turn that was never saved, and is deleted when that turn runs again. The `output` of a `generate_background` step holds the item, the `background_cache` key of its picture and the photo the scene was made for, which is how `render_template` finds it.
 - The `export` table is `campaignExport` in TypeScript, because `export` is a reserved word.
-- `export_item` links an export to the exact versions it contains.
+- `export_item` links an export to the exact versions it contains. A `png` export is `ready` at once and has no `storage_key`, because its file is the render of that version. The file behind a ZIP's `storage_key` is gone after about a day; the row stays as a record.
 - `scheduled_post.asset_id` is unique: one reminder per **Asset**, meant for an approved asset with a `publish_at`. Nothing creates these rows yet; that comes with the content calendar.
 - `background_cache` is keyed by a hash of the prompt, provider, model and size, and is shared by all brands. Its files are under `backgrounds/`. A brand that uses a background stores its own copy, because removing a Media file also deletes what is behind its key.
 

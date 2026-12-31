@@ -91,6 +91,7 @@
         "@visora/storage": "workspace:*",
         "ai": "7.1.18",
         "drizzle-orm": "catalog:",
+        "fflate": "0.8.4",
         "zod": "catalog:",
       },
       "devDependencies": {
