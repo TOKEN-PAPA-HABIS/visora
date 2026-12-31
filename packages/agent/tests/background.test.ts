@@ -6,7 +6,7 @@ import { afterAll, beforeAll, expect, test } from "bun:test";
 import sharp from "sharp";
 
 import { createBackgrounds } from "../src/background";
-import { createCloudflare, createImageProvider } from "../src/image-provider";
+import { type ImageConfig, createCloudflare, createImageProviders } from "../src/image-provider";
 import { isQuotaError } from "../src/provider-error";
 
 let database: Awaited<ReturnType<typeof createTestDatabase>>;
@@ -43,9 +43,10 @@ const refuses = (status: number, code: number, message = "refused") =>
   Response.json({ result: null, success: false, errors: [{ code, message }] }, { status });
 
 /** Cloudflare, answering with `script`, one entry per request. */
-function cloudflare(...script: (Response | Error)[]) {
+const cloudflare = (...script: (Response | Error)[]) => cloudflareWith(config, ...script);
+function cloudflareWith(model: ImageConfig, ...script: (Response | Error)[]) {
   const requests: Request[] = [];
-  const provider = createCloudflare(config, {
+  const provider = createCloudflare(model, {
     retryDelayMs: 0,
     fetch: async (request) => {
       const answer = script[requests.push(request) - 1];
@@ -59,7 +60,7 @@ function cloudflare(...script: (Response | Error)[]) {
 const scene = (text: string) => ({ scene: text, width: 1080, height: 1350, palette, signal });
 
 test("the stub draws the brand's colours at the exact size, without a key", async () => {
-  const provider = createImageProvider({ IMAGE_PROVIDER: "stub", IMAGE_MODEL: "any" });
+  const { provider } = createImageProviders({ IMAGE_PROVIDER: "stub", IMAGE_MODEL: "any" });
   const backgrounds = createBackgrounds({ db, storage: createMemoryStorage(), provider });
   const image = await backgrounds.read(await backgrounds.make(scene("A café table")));
 
@@ -156,4 +157,81 @@ test("a refused prompt reaches the agent with the reason, and is not tried again
     "Prompt was flagged",
   );
   expect(requests).toHaveLength(1);
+});
+
+const paid = { ...config, IMAGE_MODEL: "flux-3.1-image" } as const;
+const link = "https://pictures.example/sample.jpg";
+const answersWithLink = () =>
+  Response.json({
+    result: { state: "Completed", result: { image: link } },
+    success: true,
+    errors: [],
+  });
+const refusesPaid = (status: number, code: number, message = "refused") =>
+  Response.json({ result: {}, success: false, errors: [{ code, message }] }, { status });
+
+test("the paid model gets JSON and answers with a link to the picture", async () => {
+  const image = await picture();
+  const { provider, requests } = cloudflareWith(
+    paid,
+    answersWithLink(),
+    new Response(new Uint8Array(image)),
+  );
+  const bytes = await provider.generate({ ...scene(""), prompt: "A garden" });
+  expect(Buffer.from(bytes).equals(image)).toBe(true);
+
+  const [asked, downloaded] = requests;
+  expect(asked!.url).toEndWith("/accounts/account/ai/run");
+  expect(await asked!.json()).toEqual({
+    model: "black-forest-labs/flux-3.1-image",
+    input: { prompt: "A garden", width: 1080, height: 1350, mode: "fast", output_format: "jpeg" },
+  });
+  expect(downloaded!.url).toBe(link);
+  // The link is on another server, which must never see the token.
+  expect(downloaded!.headers.has("authorization")).toBe(false);
+});
+
+test("without credit the free model makes the picture, and the paid one is asked again next time", async () => {
+  const image = await picture();
+  const main = cloudflareWith(
+    paid,
+    refusesPaid(402, 2021, "Insufficient credits"),
+    answersWithLink(),
+    new Response(new Uint8Array(image)),
+  );
+  const free = cloudflare(answers(image));
+  const { make } = createBackgrounds({
+    db,
+    storage: createMemoryStorage(),
+    provider: main.provider,
+    fallback: free.provider,
+  });
+
+  const fromFree = await make(scene("A rooftop"));
+  expect(free.requests).toHaveLength(1);
+  const row = await db.query.backgroundCache.findFirst({ where: { promptHash: fromFree } });
+  expect(row!.model).toBe("flux-2-klein-4b");
+
+  expect(await make(scene("A rooftop"))).not.toBe(fromFree);
+  expect(free.requests).toHaveLength(1);
+});
+
+test("the free model also steps in when the paid one stays down, but not for a refused prompt", async () => {
+  const down = cloudflareWith(paid, new Error("offline"), refusesPaid(500, 7000));
+  const free = cloudflare(answers(await picture()));
+  const deps = { db, storage: createMemoryStorage(), fallback: free.provider };
+  await createBackgrounds({ ...deps, provider: down.provider }).make(scene("A harbour"));
+  expect(down.requests).toHaveLength(2);
+  expect(free.requests).toHaveLength(1);
+
+  const refused = cloudflareWith(paid, refusesPaid(400, 7003, "Prompt was flagged"));
+  await expect(
+    createBackgrounds({ ...deps, provider: refused.provider }).make(scene("A market")),
+  ).rejects.toThrow("Prompt was flagged");
+  expect(free.requests).toHaveLength(1);
+});
+
+test("only a paid model has a fallback", () => {
+  expect(createImageProviders(paid).fallback?.model).toBe("flux-2-klein-4b");
+  expect(createImageProviders(config).fallback).toBeUndefined();
 });

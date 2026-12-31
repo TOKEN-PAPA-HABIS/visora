@@ -204,16 +204,16 @@ The UI shows five campaign stages [DECIDED]: **Tujuan → Rencana → Desain →
 
 Model names come from env (`AGENT_MODEL`, `QC_MODEL`, `IMAGE_PROVIDER`, `IMAGE_MODEL`), so dev and prod can use different models. `AGENT_MODEL` and `QC_MODEL` are `vendor:model` strings, e.g. `anthropic:claude-opus-5-5` (ADR 0010).
 
-| Role                              | Prod / demo                              | Dev                    |
-| --------------------------------- | ---------------------------------------- | ---------------------- |
-| Agent brain                       | Claude Opus 5.5 (`claude-opus-5-5`)      | A cheaper Claude model |
-| QC (photos, spelling, stray text) | Claude Haiku 5.5 (`claude-haiku-5-5`)    | Same                   |
-| Backgrounds                       | Cloudflare Workers AI, `flux-2-klein-4b` | `stub` or Cloudflare   |
+| Role                              | Prod / demo                                                                                        | Dev                                        |
+| --------------------------------- | -------------------------------------------------------------------------------------------------- | ------------------------------------------ |
+| Agent brain                       | Claude Opus 5.5 (`claude-opus-5-5`)                                                                | A cheaper Claude model                     |
+| QC (photos, spelling, stray text) | Claude Haiku 5.5 (`claude-haiku-5-5`)                                                              | Same                                       |
+| Backgrounds                       | FLUX 3.1 Image, mode Fast, through Cloudflare (`flux-3.1-image`); without credit `flux-2-klein-4b` | `stub`, or `flux-2-klein-4b` on Cloudflare |
 
 - **Agent loop**: a **hand-written tool-use loop** (no agent framework), so it can stop at gates and be explained to judges. Each turn is one AI SDK `generateText` call, so the vendor can change without touching the loop (ADR 0002, ADR 0010).
 - **Image provider**: one `ImageProvider` interface with three adapters, chosen by `IMAGE_PROVIDER`:
   - `stub`: deterministic gradient or shapes from the brand palette, free and text-free, for offline dev;
-  - `cloudflare`: the default for dev and prod; the free tier is 10,000 Neurons/day (with Klein 4B about 45 stories or 70 feed posts a day, because a larger picture costs more);
+  - `cloudflare`: the default for dev and prod. `flux-3.1-image` is paid from the Cloudflare credit. `flux-2-klein-4b` is free: the free tier is 10,000 Neurons/day (with Klein 4B about 45 stories or 70 feed posts a day, because a larger picture costs more);
   - `gemini` (`gemini-3.1-flash-image`): optional, only once billing is topped up.
 
   Claude cannot generate images, which is why a separate provider exists.
@@ -230,6 +230,16 @@ Model names come from env (`AGENT_MODEL`, `QC_MODEL`, `IMAGE_PROVIDER`, `IMAGE_M
   - The **Product** stays saved with its name and price. Until its photo is replaced, its designs use a **Layout** without a photo: background, texts and logo. The planner prefers products with a usable photo.
   - The app measures the light itself. `QC_MODEL` judges the rest from the photo and its cut-out, for about $0.0005 per photo. When it cannot be reached, a photo that was cut out passes, so a seller is never stuck.
 - **Quality spike [DONE 2026-12-24]**: three scenes (café table, studio podium, playful pink) with each model. None drew stray text. **Klein 4B is the default**: good enough for an advert, about 4 seconds, 145 Neurons for a feed post. Klein 9B is slightly richer at ten times the cost (1,435), so the free tier gives only about 7 a day. `flux-1-schnell` costs more than Klein 4B (173) and followed the colours less well, so there is no adapter for it.
+- **Model for the demo [DECIDED 2026-12-31]**: `flux-3.1-image` in mode Fast. Six designs with the same texts, layouts and photos, each with three models:
+
+  | Model             | Time per picture | Price per picture                             | What we saw                                                               |
+  | ----------------- | ---------------- | --------------------------------------------- | ------------------------------------------------------------------------- |
+  | FLUX.2 Klein 4B   | 3 to 5 s         | about $0.002, free within the daily allowance | Colours sometimes off, stray marks, a person where the prompt forbids one |
+  | **FLUX 3.1 Fast** | 6 to 8 s         | at most $0.024                                | Closest to the brand's colours, calm behind the texts                     |
+  | Nano Banana 3, 2K | 13 to 28 s       | about $0.05                                   | The richest pictures, but busier and slow for a live demo                 |
+  - The difference is clear for a bright brand and small for a dark one, where the **Layout** shades much of the picture.
+  - Klein 4B stays as the fallback, so an empty credit balance never stops a campaign. The balance is prepaid without automatic top-up, so the cost has a hard limit.
+
 - **Credentials and budget**: Anthropic usage runs on the monthly API credits of the owner's Claude Max plan, claimed into one team Console organisation with `prod` and `dev` workspaces, each with its own spend limit and API key (e.g. $60 / $40). Subscription OAuth tokens are never used in the app.
 
 ### 5.8 Onboarding and gate 1 [DECIDED 2026-12-22]

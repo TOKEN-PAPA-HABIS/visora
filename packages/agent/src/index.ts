@@ -23,7 +23,7 @@ export { createBrandKitRun } from "./brand-kit";
 export { createCampaignRun } from "./campaign";
 export { createCutouts } from "./cutout";
 export * from "./definition";
-export { type ImageConfig, createImageProvider } from "./image-provider";
+export { type ImageConfig, createImageProviders } from "./image-provider";
 export { type ModelConfig, createModels } from "./model";
 export { createPhotoCheck } from "./photo-check";
 
