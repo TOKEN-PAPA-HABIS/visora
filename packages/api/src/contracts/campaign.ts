@@ -32,6 +32,16 @@ export const planItemInputSchema = planItemContentSchema.extend({
 });
 export type PlanItemInput = z.infer<typeof planItemInputSchema>;
 
+/** The result of the **Brand check** of a design. */
+export const designCheckSchema = z.object({
+  passed: z.boolean(),
+  /** 0 to 100, for information: only the problems decide. */
+  score: z.int().min(0).max(100),
+  /** What is still wrong. Empty when it passed. */
+  problems: z.array(brandProblemSchema),
+});
+export type DesignCheck = z.infer<typeof designCheckSchema>;
+
 export const planItemSchema = planItemInputSchema.omit({ productId: true }).extend({
   id: z.uuid(),
   product: z
@@ -43,31 +53,24 @@ export const planItemSchema = planItemInputSchema.omit({ productId: true }).exte
       photoUrl: z.string(),
     })
     .nullable(),
-  /** The finished design, or null while the agent still makes, checks, corrects or revises it. */
+  /** The finished design, or null while it is still being made, checked, corrected or revised. */
   design: z
     .object({
       versionId: z.uuid(),
       /** A PNG in the size of the **Format**. Short-lived, like every file link. */
       imageUrl: z.string(),
       /** The **Brand check**. Null for a design from before there was one. */
-      check: z
-        .object({
-          passed: z.boolean(),
-          /** 0 to 100, for information: only the problems decide. */
-          score: z.int().min(0).max(100),
-          /** What is still wrong. Empty when it passed. */
-          problems: z.array(brandProblemSchema),
-        })
-        .nullable(),
+      check: designCheckSchema.nullable(),
       /** The texts the agent had to correct after the user approved them. */
       corrections: z.array(z.object({ slot: textSlotSchema, from: z.string(), to: z.string() })),
     })
     .nullable(),
   /**
    * What the user decided about the finished design. Null until there is one. While it is `revising`,
-   * the last entry of `revisions` for this item says how that goes.
+   * the last entry of `revisions` for this item says how that goes. While it is `checking`, the
+   * **Brand check** looks at what the user edited.
    */
-  review: z.enum(["open", "approved", "revising", "discarded"]).nullable(),
+  review: z.enum(["open", "approved", "revising", "checking", "discarded"]).nullable(),
   revisionsLeft: z.int().min(0).max(MAX_REVISIONS),
 });
 export type PlanItem = z.infer<typeof planItemSchema>;
@@ -89,6 +92,8 @@ export const reviewSummarySchema = z.object({
   failedChecks: z.int().nonnegative(),
   /** The agent makes a new version of these now. */
   revising: z.int().nonnegative(),
+  /** The user edited these, and their **Brand check** runs now. */
+  checking: z.int().nonnegative(),
   /** Their **Revision** is paused or failed, so the user has to continue it or leave them out. */
   stoppedRevisions: z.int().nonnegative(),
 });
@@ -150,7 +155,10 @@ export const campaignSchema = z.discriminatedUnion("state", [
   }),
   /** The agent makes the designs. Poll while in this state. */
   base.extend({ state: z.literal("plan_approved"), plan: planSchema }),
-  /** Every item has its design. One that failed its **Brand check** for good has too. */
+  /**
+   * Every item has its design. One that failed its **Brand check** for good has too. Poll while
+   * `review` counts one that is revising or checking.
+   */
   base.extend({ state: z.literal("designs_ready"), plan: planSchema }),
 ]);
 export type Campaign = z.infer<typeof campaignSchema>;

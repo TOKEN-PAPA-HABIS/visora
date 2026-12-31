@@ -53,7 +53,7 @@ One designed image in exactly one **Format**, belonging to a **Campaign**, toget
 _Avoid_: Artboard (the canvas's view of an **Asset**), creative, design, output, post
 
 **Asset version**:
-One state of an **Asset**'s design. Every **Auto-fix** and **Revision** creates a new version, and so does editing an approved version, so an approved version never changes. Only the latest can be approved or exported, and older ones stay viewable.
+One state of an **Asset**'s design. Every **Auto-fix**, **Revision** and **Edit** creates a new version, so a version the user has seen never changes. Only the latest can be approved or exported, and older ones stay viewable.
 _Avoid_: Draft, history entry
 
 **Caption**:
@@ -85,6 +85,10 @@ _Avoid_: QC (internal shorthand only), QA, validation, lint
 **Auto-fix**:
 The agent's own correction of an **Asset** that failed the **Brand check**, made before any human sees it.
 _Avoid_: Revision, retry
+
+**Edit**:
+The user's own change to the texts of an **Asset**, or to their colours. It counts once the **Brand check** has looked at it, and it voids the **Approval** the **Asset** had.
+_Avoid_: Revision (the agent makes that), draft
 
 **Revision**:
 Regenerating a single **Asset** because a human rejected it with a note.

@@ -9,7 +9,7 @@ import { listingPhoto } from "./layouts/listing-photo";
 import { listingText } from "./layouts/listing-text";
 import { storyPhoto } from "./layouts/story-photo";
 import { storyText } from "./layouts/story-text";
-import type { DesignContent, DesignDoc } from "./schema";
+import type { DesignContent, DesignDoc, Size } from "./schema";
 
 export * from "./formats";
 export type { DesignBrand, Layout, LayoutKit } from "./layout";
@@ -36,6 +36,24 @@ export function getLayout(key: string): Layout {
 /** The **Layouts** an **Asset** can use: a photo **Layout** without a photo would have a hole. */
 export function layoutsFor(format: FormatKey, { photo }: { photo: boolean }): Layout[] {
   return layouts.filter((layout) => layout.format === format && (photo || !layout.photo));
+}
+
+const sizeOf = ({ width, height }: Size): Size => ({ width, height });
+
+/** What a design needs from a **Brand kit** row with its logos. Throws when the kit is not complete. */
+export function toDesignBrand(kit: {
+  palette: DesignBrand["palette"];
+  fonts: { [Font in keyof DesignBrand["fonts"]]: DesignBrand["fonts"][Font] | null };
+  logoOnDark: Size | null;
+  logoOnLight: Size | null;
+}): DesignBrand {
+  const { palette, logoOnDark, logoOnLight } = kit;
+  const { heading, body } = kit.fonts;
+  if (!heading || !body || !logoOnDark || !logoOnLight) {
+    throw new Error("The brand kit is not complete");
+  }
+  const logos = { onDark: sizeOf(logoOnDark), onLight: sizeOf(logoOnLight) };
+  return { palette, fonts: { heading, body }, logos };
 }
 
 type DesignInput = { layoutKey: string; content: DesignContent; brand: DesignBrand };

@@ -28,7 +28,7 @@ export const assetCopySchema = z.object({
 });
 export type AssetCopy = z.infer<typeof assetCopySchema>;
 
-const sizeSchema = z.object({ width: z.number().positive(), height: z.number().positive() });
+export const sizeSchema = z.object({ width: z.number().positive(), height: z.number().positive() });
 export type Size = z.infer<typeof sizeSchema>;
 
 /** What goes into a **Layout** and is chosen per **Asset**. */

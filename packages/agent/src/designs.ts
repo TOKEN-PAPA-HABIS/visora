@@ -13,6 +13,8 @@ import {
   paletteRoleSchema,
   paletteRoles,
   textSlotSchema,
+  textSlots,
+  toDesignBrand,
 } from "@visora/design-doc";
 import { isReadable } from "@visora/design-doc/contrast";
 import type { ImageSource } from "@visora/design-doc/draw";
@@ -87,9 +89,10 @@ ${describingScenes}`;
 
 const itemIdSchema = z.uuid().describe("The itemId from the list after the approval");
 
-async function findCampaign(db: Database | Transaction, { run }: Pick<RunContext, "run">) {
+/** A **Campaign** with an approved **Plan**, and everything its designs are made from. */
+export async function findCampaign(db: Database | Transaction, id: string) {
   const current = await db.query.campaign.findFirst({
-    where: { id: run.campaignId!, planApprovals: { decision: "approved" } },
+    where: { id, planApprovals: { decision: "approved" } },
     with: {
       planApprovals: { orderBy: { createdAt: "asc" } },
       brand: { with: { owner: true } },
@@ -196,7 +199,7 @@ async function findBackgrounds({ db, run }: Pick<RunContext, "db" | "run">) {
 type Made = Awaited<ReturnType<typeof findBackgrounds>>;
 
 async function findItem(context: RunContext, itemId: string) {
-  const current = await findCampaign(context.db, context);
+  const current = await findCampaign(context.db, context.run.campaignId!);
   if (!current) throw new Error("The seller has not approved the plan yet");
   const item = current.assets.find(({ id }) => id === itemId);
   if (!item) throw new Error("There is no such item. Use an itemId from the list");
@@ -228,8 +231,9 @@ function toUsable(photo: typeof media.$inferSelect) {
  * count any more when the seller has changed the photo.
  */
 function backgroundOf(item: Item, made: Made) {
-  const last = item.versions.at(-1);
-  const sentBackAt = last?.approvals.at(-1)?.createdAt;
+  // The seller's own edit keeps the picture, so it says nothing about which one they saw.
+  const last = item.versions.findLast(({ reason }) => reason !== "edit");
+  const sentBackAt = item.versions.flatMap(({ approvals }) => approvals).at(-1)?.createdAt;
   const background = made.findLast(({ itemId, createdAt }) => {
     // Made for an earlier note, by a **Revision** that stopped before the seller saw it.
     const unseen = last && sentBackAt && createdAt > last.createdAt && createdAt < sentBackAt;
@@ -246,20 +250,25 @@ function layoutsOf(item: Item) {
   );
 }
 
-function brandOf({ brandKit }: Campaign) {
-  const { palette, fonts, logoOnDark, logoOnLight } = brandKit;
-  const { heading, body } = fonts;
-  if (!heading || !body || !logoOnDark || !logoOnLight) {
-    throw new Error("The brand kit is not complete");
-  }
-  const files = { dark: logoOnDark.storageKey, light: logoOnLight.storageKey };
-  const design: DesignBrand = {
-    palette,
-    fonts: { heading, body },
-    logos: { onDark: logoOnDark, onLight: logoOnLight },
+export function brandOf({ brandKit }: Campaign) {
+  const design = toDesignBrand(brandKit);
+  const logoFiles = {
+    dark: brandKit.logoOnDark!.storageKey,
+    light: brandKit.logoOnLight!.storageKey,
   };
-  return { design, logoFiles: files };
+  return { design, logoFiles };
 }
+
+/** The texts the seller changed in this design themselves. */
+const editedTexts = ({ versions }: Item) =>
+  versions.flatMap(({ reason, designDoc }, index) => {
+    if (reason !== "edit") return [];
+    const before = versions[index - 1]?.designDoc.content.copy;
+    const { copy } = designDoc.content;
+    return textSlots.flatMap((slot) =>
+      copy[slot] && copy[slot] !== before?.[slot] ? [copy[slot]] : [],
+    );
+  });
 
 /** What the seller wrote themselves about this item, or about the whole campaign. */
 function sellerWroteFor(current: Campaign, item: Item) {
@@ -268,11 +277,16 @@ function sellerWroteFor(current: Campaign, item: Item) {
   const own = current.assets
     .filter(({ changedByUser }) => changedByUser)
     .flatMap(({ copy, caption }) => [...Object.values(copy), caption ?? ""]);
-  return [...sellerWrote(current), ...own, ...rejectionsOf(item).map(({ note }) => note ?? "")];
+  return [
+    ...sellerWrote(current),
+    ...own,
+    ...editedTexts(item),
+    ...rejectionsOf(item).map(({ note }) => note ?? ""),
+  ];
 }
 
 /** The amounts the texts of this item may name. Null when nobody knows the price. */
-function knownAmounts(current: Campaign, item: Item) {
+export function knownAmounts(current: Campaign, item: Item) {
   const price = item.product?.priceIdr ?? null;
   if (price === null) return null;
   return [
@@ -288,6 +302,44 @@ function knownNumbers(current: Campaign, item: Item) {
   return {
     amounts: [...(knownAmounts(current, item) ?? []), ...texts.flatMap(amountsIn)],
     percentages: [...texts.flatMap(percentagesIn), ...(discount === null ? [] : [discount])],
+  };
+}
+
+/** The row of a new **Media** file of the brand. */
+function newMedia(
+  brandId: string,
+  kind: "background" | "asset_render",
+  { bytes, mime, extension, width, height }: StoredImage,
+) {
+  const id = Bun.randomUUIDv7();
+  const storageKey = `brands/${brandId}/${kind}/${id}.${extension}`;
+  return { id, brandId, kind, storageKey, mime, width, height, sizeBytes: bytes.byteLength };
+}
+
+/** The row of the PNG of a design. */
+export const newRender = (brandId: string, png: Uint8Array, { width, height }: DesignDoc) =>
+  newMedia(brandId, "asset_render", {
+    bytes: png,
+    mime: "image/png",
+    extension: "png",
+    width,
+    height,
+  });
+
+/** Reads the files a saved design was made from. */
+export async function openImages(
+  { db, storage }: { db: Database; storage: Storage },
+  { content }: DesignDoc,
+  logoFiles: ReturnType<typeof brandOf>["logoFiles"],
+) {
+  const ids = [content.background?.mediaId, content.photo?.mediaId].filter((id) => id != null);
+  const files = await db.query.media.findMany({ where: { id: { in: ids } } });
+  return async (source: ImageSource) => {
+    if (source.kind === "logo") return readFile(storage, logoFiles[source.on]);
+    const file = files.find(({ id }) => id === source.mediaId);
+    const key = source.kind === "photo" ? file?.cutoutKey : file?.storageKey;
+    if (!key) throw new Error(`The ${source.kind} of this design is gone`);
+    return readFile(storage, key);
   };
 }
 
@@ -328,7 +380,7 @@ export function createDesigns({ storage, backgrounds, checkBrand }: DesignDeps) 
 
   /** What the model needs to know to make the designs that are missing. */
   async function briefing(context: RunContext): Promise<ModelMessage[]> {
-    const current = await findCampaign(context.db, context);
+    const current = await findCampaign(context.db, context.run.campaignId!);
     if (!current) throw new Error("The plan is not approved");
     const made = await findBackgrounds(context);
     const open = current.assets.filter((item) => isOpen(item, context));
@@ -359,7 +411,7 @@ export function createDesigns({ storage, backgrounds, checkBrand }: DesignDeps) 
 
   /** What the model needs to know for a **Revision**, with the design as the seller saw it. */
   async function revisionBriefing(context: RunContext): Promise<ModelMessage[]> {
-    const current = await findCampaign(context.db, context);
+    const current = await findCampaign(context.db, context.run.campaignId!);
     const item = current?.assets.find(({ id }) => id === context.run.assetId);
     const seen = item?.versions.findLast(isRejected);
     if (!current || !item || !seen) throw new Error("There is no design that was sent back");
@@ -399,20 +451,8 @@ export function createDesigns({ storage, backgrounds, checkBrand }: DesignDeps) 
   }
 
   async function isDone(context: RunContext) {
-    const current = await findCampaign(context.db, context);
+    const current = await findCampaign(context.db, context.run.campaignId!);
     return !!current && !current.assets.some((item) => isOpen(item, context));
-  }
-
-  /** The row of a new **Media** file of the brand. */
-  function newMedia(
-    { run }: RunContext,
-    kind: "background" | "asset_render",
-    { bytes, mime, extension, width, height }: StoredImage,
-  ) {
-    const id = Bun.randomUUIDv7();
-    const storageKey = `brands/${run.brandId}/${kind}/${id}.${extension}`;
-    const sizeBytes = bytes.byteLength;
-    return { id, brandId: run.brandId, kind, storageKey, mime, width, height, sizeBytes };
   }
 
   const tools = {
@@ -500,7 +540,7 @@ export function createDesigns({ storage, backgrounds, checkBrand }: DesignDeps) 
 
         const { photo } = item;
         const { design: brand, logoFiles } = brandOf(current);
-        const background = newMedia(context, "background", picture);
+        const background = newMedia(context.run.brandId, "background", picture);
         const doc = createDesign({
           layoutKey,
           content: {
@@ -538,13 +578,7 @@ export function createDesigns({ storage, backgrounds, checkBrand }: DesignDeps) 
           );
         };
         const png = await renderPng(doc, { brand, readImage });
-        const render = newMedia(context, "asset_render", {
-          bytes: png,
-          mime: "image/png",
-          extension: "png",
-          width: doc.width,
-          height: doc.height,
-        });
+        const render = newRender(context.run.brandId, png, doc);
 
         try {
           await storage.write(background.storageKey, picture.bytes, background.mime);
@@ -607,7 +641,7 @@ export function createDesigns({ storage, backgrounds, checkBrand }: DesignDeps) 
         const result = await checkBrand({
           doc: version.designDoc,
           brand,
-          readImage: await openImages(context.db, version.designDoc, logoFiles),
+          readImage: await openImages({ db: context.db, storage }, version.designDoc, logoFiles),
           names: [current.brand.name, ...(item.product ? [item.product.name] : [])],
           amounts: knownAmounts(current, item),
           signal,
@@ -636,23 +670,6 @@ export function createDesigns({ storage, backgrounds, checkBrand }: DesignDeps) 
       },
     }),
   };
-
-  /** Reads the files a saved design was made from. */
-  async function openImages(
-    db: Database,
-    { content }: DesignDoc,
-    logoFiles: ReturnType<typeof brandOf>["logoFiles"],
-  ) {
-    const ids = [content.background?.mediaId, content.photo?.mediaId].filter((id) => id != null);
-    const files = await db.query.media.findMany({ where: { id: { in: ids } } });
-    return async (source: ImageSource) => {
-      if (source.kind === "logo") return readFile(storage, logoFiles[source.on]);
-      const file = files.find(({ id }) => id === source.mediaId);
-      const key = source.kind === "photo" ? file?.cutoutKey : file?.storageKey;
-      if (!key) throw new Error(`The ${source.kind} of this design is gone`);
-      return readFile(storage, key);
-    };
-  }
 
   return { briefing, revisionBriefing, isDone, tools };
 }

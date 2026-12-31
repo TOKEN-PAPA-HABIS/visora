@@ -345,6 +345,8 @@ URL paths are English and carry **no locale prefix**: `/sign-in`, `/home`, `/cam
   2. **Next**: text size and weight, undo/redo.
   3. **Only if time is left**: free move and resize. It costs the most, and it lets text collide with the product or crop the logo.
 
+  [DONE 2027-01-01] The texts and their colours, with the automatic check. Swapping the photo and picking another Layout were left out before the feature freeze.
+
   Seeing assets side by side, approving, rejecting and requesting a revision belong to gate 3, not to the editor, and are always required.
 
 - **Sign-in**: split screen.
@@ -506,12 +508,12 @@ Decided constraints [DECIDED, domain 2026-12-21]:
 
 - **One plan item = one asset.** There is no separate plan-item table: an asset in `planned` status is the plan item. Its `publishAt` becomes a `schedule` row once the asset is approved; an asset without one (e.g. a marketplace listing image) is exported but never scheduled.
 - **Formats**: the agent plans only with presets. A user may add a custom format of 256 to 4096 px per side, which carries no channel. Custom formats get the same QC and export as presets.
-- **Prices are text, not fields.** An asset's copy has no price slot; a price appears only inside the headline, subline or CTA. When the text names a price for a product whose price is known, QC checks it against that price, with and without the goal's discount; otherwise the price check is skipped. Amounts the user wrote are always accepted: in the goal, in a change request, or in an item they edited, such as "2 cup Rp40.000" (2026-12-29).
+- **Prices are text, not fields.** An asset's copy has no price slot; a price appears only inside the headline, subline or CTA. When the text names a price for a product whose price is known, QC checks it against that price, with and without the goal's discount; otherwise the price check is skipped. Amounts the user wrote are always accepted: in the goal, in a change request, or in an item or a design they edited, such as "2 cup Rp40.000" (2026-12-29).
 - **A failing Brand check blocks approval.** After 2 auto-fixes the asset stays `qc_failed`; the user edits it (QC re-runs), requests a revision, or discards it.
 - **What a revision can change** (2026-12-31): the background, the texts and the colour of a text. The product photo, logo, fonts and arrangement stay, and the agent says so when the note asks for them. Prices and discounts come only from the product list or the seller's own words. A revision that stops on an error does not use up another one when it is tried again.
 - **Leaving a design out** ("Tidak dipakai", Figma's "Abaikan") can be undone, and so can an approval. "Setujui semua yang lolos" approves every design that passed and is still open.
 - **Editing an approved asset voids its approval**, re-runs QC, and needs a new approval before export.
-- **Every auto-fix and revision creates an `asset_version`**, and so does editing an approved asset. Only the latest version can be approved or exported; older ones stay viewable (Media's "Did not pass" filter).
+- **Every auto-fix and revision creates an `asset_version`**, and so does every edit the user saves (2027-01-01; before, only an edit of an approved asset did). An edit that cannot be checked, for example without credit, is not saved, so the design and its approval stay as they were. Only the latest version can be approved or exported; older ones stay viewable (Media's "Did not pass" filter).
 - **QC rules are fixed for every brand** in the MVP and shown read-only on the Brand Kit page: contrast ≥ 4.5:1, minimum text size, on-palette colours, logo visible, spelling and price, no stray text in the background.
   - All of them must pass. The score from 0 to 100 is only information: 80 or more when the design passed, less when it did not (2026-12-29).
   - "On-palette" means that at most a third of the visible background has a tint that neither the palette nor a blend of it has. Backgrounds made for the brand itself stay below 12%.

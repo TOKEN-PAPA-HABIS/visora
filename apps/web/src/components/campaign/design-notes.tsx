@@ -13,13 +13,9 @@ export function DesignNotes({ design: { check, corrections } }: { design: Design
   return (
     <>
       {problems.length > 0 && (
-        <ul className="flex flex-col gap-1 text-danger-foreground">
-          {problems.map((problem) => (
-            <li key={JSON.stringify(problem)}>
-              <ProblemText problem={problem} />
-            </li>
-          ))}
-        </ul>
+        <div className="text-danger-foreground">
+          <DesignProblems problems={problems} />
+        </div>
       )}
       {corrections.length > 0 && (
         <div className="flex flex-col gap-1 text-muted-foreground">
@@ -34,6 +30,18 @@ export function DesignNotes({ design: { check, corrections } }: { design: Design
         </div>
       )}
     </>
+  );
+}
+
+export function DesignProblems({ problems }: { problems: Problem[] }) {
+  return (
+    <ul className="flex flex-col gap-1">
+      {problems.map((problem) => (
+        <li key={JSON.stringify(problem)}>
+          <ProblemText problem={problem} />
+        </li>
+      ))}
+    </ul>
   );
 }
 

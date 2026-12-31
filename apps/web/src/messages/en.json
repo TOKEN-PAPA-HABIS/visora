@@ -391,7 +391,8 @@
       "designs_ready": "Designs ready",
       "needsAttention": "Needs a look",
       "revising": "Revising…",
-      "approved": "Approved"
+      "approved": "Approved",
+      "checking": "Checking…"
     },
     "agent": {
       "title": "Visora agent",
@@ -608,12 +609,14 @@
         "checkFailed": "Needs a look {score}",
         "approved": "Approved",
         "discarded": "Not used",
-        "revising": "Revising…"
+        "revising": "Revising…",
+        "checking": "Checking…"
       },
       "missing": {
         "making": "Making the design…",
         "paused": "Not made yet",
-        "failed": "Could not be made"
+        "failed": "Could not be made",
+        "checking": "Checking your changes…"
       },
       "slots": {
         "headline": "Main text",
@@ -642,12 +645,13 @@
         "discard": "Leave out",
         "undoApproval": "Undo approval",
         "useAgain": "Use again",
-        "download": "Download PNG"
+        "download": "Download PNG",
+        "edit": "Edit text"
       },
       "hints": {
-        "failed": "You cannot approve this one yet. Ask for a revision, or leave it out.",
+        "failed": "You cannot approve this one yet. Edit its text, ask for a revision, or leave it out.",
         "noRevisions": "You have used all {limit} revisions for this design.",
-        "failedNoRevisions": "You cannot approve this one, and all {limit} revisions are used. You can leave it out."
+        "failedNoRevisions": "You cannot approve this one, and all {limit} revisions are used. You can still edit its text, or leave it out."
       },
       "reasons": {
         "too_dark": "Too dark",
@@ -681,6 +685,26 @@
       "download": {
         "zip": "Download ZIP ({count, plural, one {# design} other {# designs}})",
         "failed": "The ZIP could not be made. Try again in a moment."
+      },
+      "editor": {
+        "title": "Edit the text of “{name}”",
+        "description": "You see every change in the design at once. The photo, the background and the layout stay.",
+        "loading": "Opening the design…",
+        "color": "Colour of {slot}",
+        "canBeEmpty": "Leave it empty if you do not need it.",
+        "headlineRequired": "The main text cannot be empty.",
+        "tooLong": "Too long for this design. Try fewer words.",
+        "problems": "This design did not pass its check",
+        "recheck": {
+          "title": "Checked again by itself",
+          "text": "Once you save, the design is checked again: readability, spelling and prices.",
+          "approved": "You approved this design. Once you save a change, it is checked again and needs your approval again."
+        },
+        "checking": "Saving and checking the design…",
+        "failed": "Your changes are not saved, because the design could not be checked. Try to save again in a moment.",
+        "cancel": "Cancel",
+        "close": "Close",
+        "save": "Save"
       }
     },
     "notFound": {

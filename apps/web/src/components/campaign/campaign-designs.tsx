@@ -6,12 +6,14 @@ import { Alert, AlertAction, AlertDescription, AlertTitle } from "@visora/ui/com
 import { Button } from "@visora/ui/components/button";
 import { CheckIcon, CircleCheckIcon } from "lucide-react";
 import { useTranslations } from "next-intl";
+import { useState } from "react";
 
 import { orpc } from "@/utils/orpc";
 
 import { CampaignHeading } from "./campaign-heading";
 import { isAllApproved } from "./campaign-status";
 import { DesignCard } from "./design-card";
+import { DesignEditor } from "./design-editor";
 import { useZipDownload } from "./use-download";
 import { useProblemText } from "./use-problem-text";
 import { useReloadCampaign } from "./use-reload-campaign";
@@ -25,6 +27,8 @@ export function CampaignDesigns({ campaign }: { campaign: Campaign }) {
   const { id, state, plan, review, revisions } = campaign;
   // Here, because the bar and the banner take turns while a ZIP is on its way.
   const download = useZipDownload();
+  const [editing, setEditing] = useState<string | null>(null);
+  const edited = plan?.items.find((item) => item.id === editing);
   const stopped = state === "paused" || state === "failed" ? state : "making";
 
   return (
@@ -48,10 +52,21 @@ export function CampaignDesigns({ campaign }: { campaign: Campaign }) {
               item={item}
               missing={stopped}
               revision={revisions.findLast(({ itemId }) => itemId === item.id)}
+              onEdit={() => setEditing(item.id)}
             />
           ))}
         </ul>
       </div>
+      {/* Not in the card, which has nothing to edit while the change is being checked. */}
+      {edited && (
+        <DesignEditor
+          key={edited.id}
+          campaignId={id}
+          item={edited}
+          // The answer to an earlier edit does not close the editor of another design.
+          onClose={() => setEditing((current) => (current === edited.id ? null : current))}
+        />
+      )}
       {state === "designs_ready" && !isAllApproved(review) && (
         <ReviewBar campaignId={id} items={plan?.items ?? []} review={review} download={download} />
       )}

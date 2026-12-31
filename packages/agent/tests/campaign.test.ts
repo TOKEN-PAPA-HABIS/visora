@@ -2,10 +2,12 @@ import type { Database } from "@visora/db";
 import { agentRun, approval } from "@visora/db/schema/agent";
 import { user } from "@visora/db/schema/auth";
 import { brand, brandKit, media, product } from "@visora/db/schema/brand";
-import { asset, campaign } from "@visora/db/schema/campaign";
+import { asset, assetVersion, campaign } from "@visora/db/schema/campaign";
 import { backgroundCache, campaignExport, exportItem } from "@visora/db/schema/output";
 import { createTestDatabase } from "@visora/db/testing";
+import { createDesign, toDesignBrand } from "@visora/design-doc";
 import { sampleBrand } from "@visora/design-doc/samples";
+import type { DesignContent } from "@visora/design-doc/schema";
 import { createMemoryStorage } from "@visora/storage/memory";
 import { APICallError } from "ai";
 import { MockLanguageModelV4 } from "ai/test";
@@ -21,6 +23,7 @@ import {
   createAgent,
   createBrandCheck,
   createCampaignRun,
+  createEdits,
   createExports,
   createRevisionRun,
 } from "../src/index";
@@ -29,6 +32,7 @@ let database: Awaited<ReturnType<typeof createTestDatabase>>;
 let db: Database;
 let campaignRun: RunDefinition;
 let revisionRun: RunDefinition;
+let edits: ReturnType<typeof createEdits>;
 const storage = createMemoryStorage();
 const { provider: stub } = createImageProviders({ IMAGE_PROVIDER: "stub", IMAGE_MODEL: "" });
 /** A test can put another one in its place. */
@@ -75,6 +79,7 @@ beforeAll(async () => {
   };
   campaignRun = createCampaignRun(deps);
   revisionRun = createRevisionRun(deps);
+  edits = createEdits({ db, ...deps, log: { error() {} } });
 });
 afterAll(() => database.drop());
 
@@ -1265,4 +1270,111 @@ test("a ZIP holds the approved versions, each under its own name", async () => {
   expect(await find(broken)).toMatchObject({ status: "queued" });
   await exports.giveUp(broken);
   expect(await find(broken)).toMatchObject({ status: "failed" });
+});
+
+/** What `asset.edit` in packages/api leaves behind for the worker. */
+async function edit(campaignId: string, changes: Partial<DesignContent>) {
+  const [made] = await designs(campaignId);
+  const { version, designDoc } = made!.currentVersion!;
+  const { brandKit: kit } = (await db.query.campaign.findFirst({
+    where: { id: campaignId },
+    with: { brandKit: { with: { logoOnDark: true, logoOnLight: true } } },
+  }))!;
+  const [created] = await db
+    .insert(assetVersion)
+    .values({
+      assetId: made!.id,
+      version: version + 1,
+      reason: "edit",
+      designDoc: createDesign({
+        layoutKey: designDoc.layoutKey,
+        content: { ...designDoc.content, ...changes },
+        brand: toDesignBrand(kit),
+      }),
+    })
+    .returning();
+  return created!.id;
+}
+const checkEdit = (versionId: string) => edits.check(versionId, new AbortController().signal);
+
+test("a text the seller edited is drawn and checked, and a price they typed is theirs", async () => {
+  const { campaignId, runId, first } = await oneDesign({}, {}, { "Kopi Susu": 25_000 });
+  await work(runId, ...first);
+  const [before] = await designs(campaignId);
+  await db.update(asset).set({ status: "approved" }).where(eq(asset.id, before!.id));
+
+  const copy = { headline: "Kopi susu buat sore kamu", subline: "Beli 2 cuma Rp40.000" };
+  const versionId = await edit(campaignId, { copy, colors: { headline: "lightBackground" } });
+  await checkEdit(versionId);
+  // A late second job changes nothing.
+  await checkEdit(versionId);
+  await edits.giveUp(versionId);
+
+  const [after] = await designs(campaignId);
+  expect(after).toMatchObject({
+    status: "ready",
+    currentVersionId: versionId,
+    versions: [{ reason: "initial" }, { version: 2, reason: "edit", qcPassed: true }],
+  });
+  // The seller's own words are not a correction of the agent.
+  expect(after!.copy).toEqual(copy);
+  const render = (await storage.read(after!.currentVersion!.render!.storageKey))!;
+  const old = (await storage.read(before!.currentVersion!.render!.storageKey))!;
+  expect(Bun.hash(render)).not.toBe(Bun.hash(old));
+  expect(await sharp(render).metadata()).toMatchObject({ width: 1080, height: 1350 });
+});
+
+test("an edit that fails its check says why, and a price nobody typed stays wrong", async () => {
+  const { brandId, campaignId, runId, id, first, fix } = await oneDesign(
+    { copy: { headline: "Kopi susu buat sore kamu", subline: "Cuma Rp25.000" } },
+    {},
+    { "Kopi Susu": 25_000 },
+  );
+  await work(runId, ...first);
+  await db.update(product).set({ priceIdr: 30_000 }).where(eq(product.brandId, brandId));
+  const { copy } = (await designs(campaignId))[0]!.currentVersion!.designDoc.content;
+
+  findings = () => ({ words: [typo("headline", "sorre", "sore")] });
+  await checkEdit(await edit(campaignId, { copy: { ...copy, headline: "Kopi buat sorre kamu" } }));
+  expect((await designs(campaignId))[0]).toMatchObject({
+    status: "qc_failed",
+    currentVersion: {
+      qcPassed: false,
+      qcReport: {
+        problems: [
+          { type: "spelling", wrong: "sorre" },
+          { type: "price", amountIdr: 25_000 },
+        ],
+      },
+    },
+  });
+
+  // The agent goes on from the seller's edit, and keeps the picture.
+  findings = () => ({});
+  const revision = await sendBack(brandId, campaignId, "Betulkan yang salah");
+  const { run, heard } = await work(
+    revision,
+    fix({ reply: "Sudah saya betulkan.", copy: { headline: "Kopi sore", subline: "Rp30.000" } }),
+    uses(check(id)),
+  );
+  expect(heard(0)).toContain("Kopi buat sorre kamu");
+  expect(run).toMatchObject({ status: "done", error: null });
+  expect((await designs(campaignId))[0]).toMatchObject({ status: "ready" });
+});
+
+test("an edit that cannot be checked is taken away, and the design stays approved", async () => {
+  const { campaignId, runId, first } = await oneDesign();
+  await work(runId, ...first);
+  await db.update(asset).set({ status: "approved" }).where(eq(asset.campaignId, campaignId));
+  const [before] = await designs(campaignId);
+
+  findings = () => new Error("no credit");
+  const versionId = await edit(campaignId, { copy: { headline: "Kopi sore" } });
+  await expect(checkEdit(versionId)).rejects.toThrow("no credit");
+  expect((await designs(campaignId))[0]).toMatchObject({
+    status: "approved",
+    currentVersionId: before!.currentVersionId,
+  });
+  await edits.giveUp(versionId);
+  expect((await designs(campaignId))[0]).toEqual(before!);
 });
