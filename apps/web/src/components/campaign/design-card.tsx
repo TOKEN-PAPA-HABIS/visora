@@ -93,9 +93,9 @@ export function DesignCard({ campaignId, item, missing: first, revision }: Props
         {review === "approved" && (
           <span
             aria-hidden
-            className="absolute top-2 right-2 flex size-5 items-center justify-center rounded-full bg-success-solid text-white"
+            className="absolute top-2 right-2 flex size-5 items-center justify-center rounded-full bg-success-solid text-primary-foreground"
           >
-            <CheckIcon className="size-3" />
+            <CheckIcon className="size-3.5" />
           </span>
         )}
       </div>

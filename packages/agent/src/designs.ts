@@ -87,8 +87,8 @@ ${describingScenes}`;
 
 const itemIdSchema = z.uuid().describe("The itemId from the list after the approval");
 
-function findCampaign(db: Database | Transaction, { run }: Pick<RunContext, "run">) {
-  return db.query.campaign.findFirst({
+async function findCampaign(db: Database | Transaction, { run }: Pick<RunContext, "run">) {
+  const current = await db.query.campaign.findFirst({
     where: { id: run.campaignId!, planApprovals: { decision: "approved" } },
     with: {
       planApprovals: { orderBy: { createdAt: "asc" } },
@@ -109,6 +109,21 @@ function findCampaign(db: Database | Transaction, { run }: Pick<RunContext, "run
       },
     },
   });
+  if (!current) return;
+  const shown = current.assets.flatMap(({ versions }) => {
+    const mediaId = versions.at(-1)?.designDoc.content.photo?.mediaId;
+    return mediaId ? [mediaId] : [];
+  });
+  const photos = await db.query.media.findMany({ where: { id: { in: shown } } });
+  const assets = current.assets.map((item) => {
+    // Another version keeps the photo, also when the product has a new one or is gone.
+    const last = item.versions.at(-1);
+    const photo = last
+      ? photos.find(({ id }) => id === last.designDoc.content.photo?.mediaId)
+      : item.product?.photo;
+    return { ...item, photo: photo ? toUsable(photo) : null };
+  });
+  return { ...current, assets };
 }
 type Campaign = NonNullable<Awaited<ReturnType<typeof findCampaign>>>;
 type Item = Campaign["assets"][number];
@@ -161,7 +176,7 @@ function fixesLeft(all: Pick<Version, "reason" | "qcReport">[], palette: Palette
   return MAX_AUTO_FIXES - versions.filter(({ reason }) => reason === "auto_fix").length;
 }
 
-/** The newest picture of each item, also from an earlier run. */
+/** The pictures made for the items, also in an earlier run. The oldest first. */
 async function findBackgrounds({ db, run }: Pick<RunContext, "db" | "run">) {
   const steps = await db.query.agentStep.findMany({
     where: {
@@ -172,11 +187,10 @@ async function findBackgrounds({ db, run }: Pick<RunContext, "db" | "run">) {
     orderBy: { createdAt: "asc", seq: "asc" },
     columns: { output: true, createdAt: true },
   });
-  const made = steps.flatMap(({ output, createdAt }) => {
+  return steps.flatMap(({ output, createdAt }) => {
     const { data } = backgroundMadeSchema.safeParse(output);
     return data ? [{ ...data, createdAt }] : [];
   });
-  return new Map(made.map((background) => [background.itemId, background]));
 }
 
 type Made = Awaited<ReturnType<typeof findBackgrounds>>;
@@ -203,25 +217,30 @@ async function findOpenItem(context: RunContext, itemId: string) {
 }
 
 /** Only a photo that passed its **Photo check**: a design keeps showing it, so it has to stay. */
-function usablePhoto({ product }: Item) {
-  if (!product) return null;
-  const { id, storageKey, photoProblems, cutoutKey, cutoutWidth, cutoutHeight } = product.photo;
+function toUsable(photo: typeof media.$inferSelect) {
+  const { id, storageKey, photoProblems, cutoutKey, cutoutWidth, cutoutHeight } = photo;
   if (photoProblems?.length !== 0 || !cutoutKey || !cutoutWidth || !cutoutHeight) return null;
   return { id, storageKey, cutoutKey, width: cutoutWidth, height: cutoutHeight };
 }
 
 /**
- * The picture for this item. A scene is described for one photo, or for none, so it does not count
- * any more when the seller has changed the photo.
+ * The newest picture for this item. A scene is described for one photo, or for none, so it does not
+ * count any more when the seller has changed the photo.
  */
 function backgroundOf(item: Item, made: Made) {
-  const background = made.get(item.id);
-  return background?.photoId === (usablePhoto(item)?.id ?? null) ? background : undefined;
+  const last = item.versions.at(-1);
+  const sentBackAt = last?.approvals.at(-1)?.createdAt;
+  const background = made.findLast(({ itemId, createdAt }) => {
+    // Made for an earlier note, by a **Revision** that stopped before the seller saw it.
+    const unseen = last && sentBackAt && createdAt > last.createdAt && createdAt < sentBackAt;
+    return itemId === item.id && !unseen;
+  });
+  return background?.photoId === (item.photo?.id ?? null) ? background : undefined;
 }
 
 /** An item with a usable photo always shows it. */
 function layoutsOf(item: Item) {
-  const photo = usablePhoto(item) !== null;
+  const photo = item.photo !== null;
   return layoutsFor(item.formatKey as FormatKey, { photo }).filter(
     (layout) => layout.photo === photo,
   );
@@ -292,7 +311,7 @@ export function createDesigns({ storage, backgrounds, checkBrand }: DesignDeps) 
     format: item.formatKey,
     copy: item.copy,
     product: item.product?.name ?? null,
-    showsProductPhoto: usablePhoto(item) !== null,
+    showsProductPhoto: item.photo !== null,
     hasBackground: backgroundOf(item, made) !== undefined,
     design: describeDesign(item, palette),
     layouts: layoutsOf(item).map(({ key, description }) => ({ key, description })),
@@ -316,8 +335,8 @@ export function createDesigns({ storage, backgrounds, checkBrand }: DesignDeps) 
 
     const photos = new Map(
       open.flatMap((item) => {
-        const photo = usablePhoto(item);
-        return photo ? [[photo.id, { ...photo, product: item.product!.name }] as const] : [];
+        const { photo, product } = item;
+        return photo ? [[photo.id, { ...photo, name: product?.name ?? item.title }] as const] : [];
       }),
     );
     const facts = {
@@ -332,8 +351,8 @@ export function createDesigns({ storage, backgrounds, checkBrand }: DesignDeps) 
         text: `The plan is approved. Make and check the designs of these items:\n${JSON.stringify(facts, null, 2)}`,
       },
     ];
-    for (const { product, storageKey } of photos.values()) {
-      content.push(...(await showImage(`The photo of "${product}":`, storageKey)));
+    for (const { name, storageKey } of photos.values()) {
+      content.push(...(await showImage(`The photo of "${name}":`, storageKey)));
     }
     return [{ role: "user", content }];
   }
@@ -371,9 +390,10 @@ export function createDesigns({ storage, backgrounds, checkBrand }: DesignDeps) 
     if (seen.render) {
       content.push(...(await showImage("The design they saw:", seen.render.storageKey)));
     }
-    const photo = usablePhoto(item);
-    if (photo) {
-      content.push(...(await showImage(`The photo of "${item.product!.name}":`, photo.storageKey)));
+    if (item.photo) {
+      const { storageKey } = item.photo;
+      const name = item.product?.name ?? item.title;
+      content.push(...(await showImage(`The photo of "${name}":`, storageKey)));
     }
     return [{ role: "user", content }];
   }
@@ -413,7 +433,7 @@ export function createDesigns({ storage, backgrounds, checkBrand }: DesignDeps) 
           if (replaced && last?.promptHash === promptHash) {
             throw new Error("This scene gives the same picture again. Describe another one");
           }
-          const photoId = usablePhoto(item)?.id ?? null;
+          const photoId = item.photo?.id ?? null;
           return { itemId, promptHash, photoId } satisfies z.infer<typeof backgroundMadeSchema>;
         } catch (error) {
           signal.throwIfAborted();
@@ -478,7 +498,7 @@ export function createDesigns({ storage, backgrounds, checkBrand }: DesignDeps) 
           assertKnownNumbers("reply", reply, numbers);
         }
 
-        const photo = usablePhoto(item);
+        const { photo } = item;
         const { design: brand, logoFiles } = brandOf(current);
         const background = newMedia(context, "background", picture);
         const doc = createDesign({

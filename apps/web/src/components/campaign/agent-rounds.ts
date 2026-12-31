@@ -204,7 +204,8 @@ export function toRevisionLines({ run, steps }: Revision): Line[] {
 
   const parts: Omit<Line, "status">[] = [{ key: "note", text: "note" }];
   // Only when the note was about it.
-  if (of("generate_background").length > 0) {
+  const newBackground = of("generate_background").length > 0;
+  if (newBackground) {
     parts.push({ key: "background", text: "newBackground" });
   }
   parts.push({ key: "revise", text: "revise" }, { key: "check", text: "recheck" });
@@ -216,7 +217,7 @@ export function toRevisionLines({ run, steps }: Revision): Line[] {
       ? "check"
       : of("render_template").length > 0
         ? "revise"
-        : parts.length > 3
+        : newBackground
           ? "background"
           : "note";
   const lines = toProgress(parts, current, status);

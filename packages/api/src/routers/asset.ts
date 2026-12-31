@@ -9,7 +9,7 @@ import { approveDesignsSchema, assetInputSchema, reviseDesignSchema } from "../c
 import { MAX_REVISIONS } from "../contracts/campaign";
 import { pickErrors } from "../contracts/errors";
 import { protectedProcedure } from "../index";
-import { type Transaction, lockCampaign } from "./campaign";
+import { type Transaction, isWorking, lockCampaign } from "./campaign";
 
 const reviewing = protectedProcedure.errors(
   pickErrors("CAMPAIGN_NOT_FOUND", "ASSET_NOT_FOUND", "ASSET_CHANGED"),
@@ -19,7 +19,8 @@ type Asset = typeof asset.$inferSelect;
 
 /**
  * Runs `change` with the assets locked, so neither the agent nor a second click changes them in the
- * meantime.
+ * meantime. Nothing can be decided while the agent works on a **Revision**, also in the moment
+ * between its last check and the end of its run.
  */
 async function changeAssets(
   { db, session }: Context & { session: Session },
@@ -39,6 +40,10 @@ async function changeAssets(
       .orderBy(asset.id)
       .for("update");
     if (assets.length < ids.length) throw errors.ASSET_NOT_FOUND();
+    for (const id of ids) {
+      const run = await latestRevision(tx, id);
+      if (run && isWorking(run)) throw errors.ASSET_CHANGED();
+    }
     await change(tx, assets, current.brandId);
     await tx.update(campaign).set({ updatedAt: new Date() }).where(eq(campaign.id, campaignId));
   });
@@ -65,8 +70,12 @@ const latestRevision = (tx: Transaction, assetId: string) =>
     columns: { status: true },
   });
 
-const isActive = ({ status }: Pick<typeof agentRun.$inferSelect, "status">) =>
-  status === "queued" || status === "running";
+/** With what the user decided about it. */
+const findVersion = (tx: Transaction, id: string) =>
+  tx.query.assetVersion.findFirst({
+    where: { id },
+    with: { approvals: { where: { decision: "rejected" }, columns: { id: true } } },
+  });
 
 /** What the user decides about a finished design. `campaign.get` shows the outcome. */
 export const assetRouter = {
@@ -137,23 +146,33 @@ export const assetRouter = {
       await changeAssets(context, errors, campaignId, [assetId], async (tx, [row], brandId) => {
         const run = await latestRevision(tx, assetId);
         // A paused one goes on with `agentRun.resume`.
-        const stopped = !!run && !isActive(run) && run.status !== "paused";
-        if (row!.status !== "rejected" || !stopped) throw errors.ASSET_CHANGED();
+        if (row!.status !== "rejected" || run?.status === "paused") throw errors.ASSET_CHANGED();
         await startRevision(context, tx, row!, brandId, new Date());
       });
     }),
 
-  /** Leaves a design out of the campaign. Not while the agent works on it. */
+  /**
+   * Leaves a design out of the campaign. When its **Revision** stopped before there was a new
+   * version, that request does not count: `reopen` brings back the design as it was before.
+   */
   discard: reviewing
     .input(assetInputSchema)
     .output(z.void())
     .handler(async ({ input: { campaignId, assetId }, context, errors }) => {
       await changeAssets(context, errors, campaignId, [assetId], async (tx, [row]) => {
-        const { status } = row!;
-        const run = status === "rejected" && (await latestRevision(tx, assetId));
-        const stopped = run && !isActive(run);
-        if (status !== "ready" && status !== "qc_failed" && !stopped) throw errors.ASSET_CHANGED();
-        await tx.update(asset).set({ status: "discarded" }).where(eq(asset.id, assetId));
+        const { status, currentVersionId, revisionCount } = row!;
+        if (status !== "ready" && status !== "qc_failed" && status !== "rejected") {
+          throw errors.ASSET_CHANGED();
+        }
+        const version = status === "rejected" && (await findVersion(tx, currentVersionId!));
+        const unanswered = version && version.approvals.length > 0;
+        await tx
+          .update(asset)
+          .set({
+            status: "discarded",
+            revisionCount: unanswered ? revisionCount - 1 : revisionCount,
+          })
+          .where(eq(asset.id, assetId));
       });
     }),
 

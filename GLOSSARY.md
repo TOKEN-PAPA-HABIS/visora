@@ -75,7 +75,7 @@ _Avoid_: Deleted asset, archived asset
 ### Human gates
 
 **Approval**:
-A human decision the agent must wait for, on one of three subjects: a proposed **Brand kit**, a **Campaign**'s **Plan**, or an **Asset**. Each **Asset** is approved on its own, and editing an approved **Asset** voids its **Approval**.
+A human decision that work waits for, on one of three subjects: a proposed **Brand kit**, a **Campaign**'s **Plan**, or an **Asset**. Each **Asset** is approved on its own, and editing an approved **Asset** voids its **Approval**.
 _Avoid_: Gate (team shorthand only), review, sign-off
 
 **Brand check**:

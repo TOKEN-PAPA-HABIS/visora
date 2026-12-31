@@ -644,6 +644,12 @@ test("a note queues a revision of that design only, at most twice", async () => 
 
   // What the agent leaves behind.
   await makeDesign(brandId, failed.assetId, { version: 2, reason: "revision", qcPassed: true });
+  // Until the run has ended there is no answer, and the page has to ask again.
+  expect(await get()).toMatchObject({
+    review: { revising: 1 },
+    plan: { items: [{}, { review: "revising", design: null }] },
+  });
+  await expect(client.asset.discard(failed)).rejects.toMatchObject({ code: "ASSET_CHANGED" });
   await db.update(agentRun).set({ status: "done" }).where(eq(agentRun.id, runId));
   await db.insert(agentStep).values({
     runId,
@@ -675,6 +681,7 @@ test("a note queues a revision of that design only, at most twice", async () => 
     { note: null, reasons: ["too_dark"], steps: [] },
   ]);
   await makeDesign(brandId, failed.assetId, { version: 3, reason: "revision", qcPassed: true });
+  await db.update(agentRun).set({ status: "done" }).where(eq(agentRun.id, again[1]!.run.id));
   const last = (await get()).plan!.items[1]!;
   expect(last.revisionsLeft).toBe(0);
   await expect(
@@ -683,7 +690,7 @@ test("a note queues a revision of that design only, at most twice", async () => 
 });
 
 test("a revision that failed is tried again without counting, or its design is left out", async () => {
-  const { client, queued, get, designs } = await designed(true);
+  const { client, brandId, queued, get, designs } = await designed(true);
   const design = designs[0]!;
   await expect(client.asset.retryRevision(design)).rejects.toMatchObject({ code: "ASSET_CHANGED" });
   await client.asset.revise({ ...design, request });
@@ -716,10 +723,51 @@ test("a revision that failed is tried again without counting, or its design is l
     review: { total: 0 },
     plan: { items: [{ review: "discarded" }] },
   });
-  // Nothing replaced the design the user sent back, so it is there again.
+  // Nothing replaced the design the user sent back, so it is there again, and the request is free.
+  const { versionId } = design;
+  for (const _ of ["once", "and not a second time"]) {
+    await client.asset.reopen(design);
+    expect(await get()).toMatchObject({
+      plan: { items: [{ review: "open", revisionsLeft: 2, design: { versionId } }] },
+    });
+    await client.asset.discard(design);
+  }
+  await client.asset.reopen(design);
+
+  // A new version that was never checked is not shown, and the agent goes on with it.
+  await client.asset.revise({ ...design, request });
+  await makeDesign(brandId, design.assetId, {
+    version: 2,
+    reason: "revision",
+    status: "rejected",
+    qcPassed: null,
+  });
+  await fail();
+  await client.asset.discard(design);
   await client.asset.reopen(design);
   expect(await get()).toMatchObject({
-    plan: { items: [{ review: "open", design: { versionId: design.versionId } }] },
+    review: { stoppedRevisions: 1 },
+    plan: { items: [{ review: "revising", revisionsLeft: 1, design: null }] },
+  });
+  await client.asset.retryRevision(design);
+});
+
+test("a revision that paused goes on with the same run", async () => {
+  const { client, queued, get, designs } = await designed(true);
+  await client.asset.revise({ ...designs[0]!, request });
+  const runId = queued[0]!;
+  await db
+    .update(agentRun)
+    .set({ status: "paused", error: "provider_quota" })
+    .where(eq(agentRun.id, runId));
+  await expect(client.asset.retryRevision(designs[0]!)).rejects.toMatchObject({
+    code: "ASSET_CHANGED",
+  });
+  await client.agentRun.resume({ runId });
+  expect(queued).toEqual([runId, runId]);
+  expect(await get()).toMatchObject({
+    review: { revising: 1 },
+    revisions: [{ run: { id: runId } }],
   });
 });
 

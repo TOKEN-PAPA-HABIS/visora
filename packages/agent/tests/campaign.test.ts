@@ -1155,6 +1155,46 @@ test("a revision is checked and corrected like the first design, with its own tw
   ]);
 });
 
+test("a revision keeps the photo of the design, and uses no picture made for an earlier note", async () => {
+  const { brandId, campaignId, runId, id, first, fix } = await oneDesign(
+    {},
+    {},
+    { "Kopi Susu": 25_000 },
+  );
+  await work(runId, ...first);
+  const looks = async () => {
+    const { content } = (await designs(campaignId))[0]!.currentVersion!.designDoc;
+    const picture = await db.query.media.findFirst({ where: { id: content.background!.mediaId } });
+    const bytes = (await storage.read(picture!.storageKey))!;
+    return { photo: content.photo, picture: Bun.hash(bytes) };
+  };
+  const before = await looks();
+  expect(before.photo).not.toBeNull();
+
+  // The first note got a new picture, but the run stopped before the seller saw it.
+  const stopped = await sendBack(brandId, campaignId, "Latarnya lebih terang");
+  const scene = "A plain and bright studio wall in morning light.";
+  provider = {
+    ...stub,
+    generate: ({ width, height }) =>
+      sharp({ create: { width, height, channels: 3, background: "#ffffff" } })
+        .png()
+        .toBuffer(),
+  };
+  await work(stopped, uses(["generate_background", { itemId: id, scene }]));
+
+  const photoMediaId = await addImage(brandId, "product_photo", "#00ff00");
+  await db.update(product).set({ photoMediaId }).where(eq(product.brandId, brandId));
+  const revision = await sendBack(brandId, campaignId, "Judulnya lebih pendek");
+  const { run } = await work(
+    revision,
+    fix({ reply: "Judulnya saya pendekkan.", copy: { headline: "Kopi sore" } }),
+    uses(check(id)),
+  );
+  expect(run).toMatchObject({ status: "done", error: null });
+  expect(await looks()).toEqual(before);
+});
+
 test("a revision changes no other design, and none that was left out in the meantime", async () => {
   const { brandId, campaignId, runId, ids } = await approvedCampaign(() => [item(), item()]);
   const [mine, other] = ids as [string, string];

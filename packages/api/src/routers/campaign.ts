@@ -126,7 +126,7 @@ function stateOf({ agentRuns, planApprovals, assets }: Progress) {
   return { state: approved ? ("plan_approved" as const) : ("planning" as const), run };
 }
 
-const isWorking = ({ status }: { status: Row["agentRuns"][number]["status"] }) =>
+export const isWorking = ({ status }: Pick<typeof agentRun.$inferSelect, "status">) =>
   status === "queued" || status === "running";
 
 type Reviewed = Pick<Row["assets"][number], "status"> & {
@@ -134,21 +134,26 @@ type Reviewed = Pick<Row["assets"][number], "status"> & {
   revisionRuns: Parameters<typeof isWorking>[0][];
 };
 
+/** Until its run ends, also when the new design has already passed: only then is there an answer. */
+const isBeingRevised = ({ revisionRuns: [run] }: Reviewed) => !!run && isWorking(run);
+
 function toReviewSummary(assets: Reviewed[]): ReviewSummary {
   const used = assets.filter(({ status }) => status !== "discarded");
-  const total = (matches: (asset: Reviewed) => boolean) => used.filter(matches).length;
-  const revisions = used.filter(({ status }) => status === "rejected");
-  const revising = revisions.filter(({ revisionRuns: [run] }) => !!run && isWorking(run)).length;
+  const revising = used.filter(isBeingRevised);
+  const total = (wanted: Reviewed["status"]) =>
+    used.filter((asset) => asset.status === wanted && !isBeingRevised(asset)).length;
   return {
     total: used.length,
-    approved: total(({ status }) => status === "approved"),
-    failedChecks: total(({ status }) => status === "qc_failed"),
-    revising,
-    stoppedRevisions: revisions.length - revising,
+    approved: total("approved"),
+    failedChecks: total("qc_failed"),
+    revising: revising.length,
+    stoppedRevisions: total("rejected"),
   };
 }
 
-function toReview({ status }: Pick<Row["assets"][number], "status">): PlanItem["review"] {
+function toReview(asset: Reviewed): PlanItem["review"] {
+  if (isBeingRevised(asset)) return "revising";
+  const { status } = asset;
   switch (status) {
     case "planned":
     case "generating":
@@ -166,9 +171,10 @@ function toReview({ status }: Pick<Row["assets"][number], "status">): PlanItem["
 
 async function toDesign(
   { storage }: Context,
-  { currentVersion, copy, status }: Row["assets"][number],
+  { currentVersion, copy }: Row["assets"][number],
+  review: PlanItem["review"],
 ): Promise<PlanItem["design"]> {
-  if (!currentVersion?.render || !isFinished({ status }) || status === "rejected") return null;
+  if (!currentVersion?.render || !review || review === "revising") return null;
   const { id: versionId, render, designDoc, qcPassed, qcScore, qcReport } = currentVersion;
   return {
     versionId,
@@ -186,6 +192,7 @@ async function toDesign(
 
 async function toItem(context: Context, row: Row["assets"][number]): Promise<PlanItem> {
   const { id, title, formatKey, copy, caption, publishAt } = row;
+  const review = toReview(row);
   return {
     id,
     title,
@@ -199,8 +206,8 @@ async function toItem(context: Context, row: Row["assets"][number]): Promise<Pla
       priceIdr: row.product.priceIdr,
       photoUrl: await context.storage.signDownload(row.product.photo.storageKey),
     },
-    design: await toDesign(context, row),
-    review: toReview(row),
+    design: await toDesign(context, row, review),
+    review,
     revisionsLeft: Math.max(0, MAX_REVISIONS - row.revisionCount),
   };
 }
