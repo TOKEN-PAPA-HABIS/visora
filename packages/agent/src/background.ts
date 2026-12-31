@@ -3,8 +3,10 @@ import { backgroundCache } from "@visora/db/schema/output";
 import type { Palette } from "@visora/db/values/brand";
 import { type StoredImage, readUpload } from "@visora/imaging";
 import type { Storage } from "@visora/storage";
+import { APICallError } from "ai";
 
-import { type ImageProvider, imageProviderError } from "./image-provider";
+import { type ImageProvider, type ImageProviders, imageProviderError } from "./image-provider";
+import { describeError } from "./provider-error";
 
 const IMAGE_TYPES = ["image/jpeg", "image/png", "image/webp"];
 
@@ -17,16 +19,17 @@ export type BackgroundRequest = {
   signal: AbortSignal;
 };
 
-type BackgroundDeps = { db: Database; storage: Storage; provider: ImageProvider };
+type BackgroundDeps = { db: Database; storage: Storage } & ImageProviders;
 
 /**
  * Makes the pictures behind **Assets**. The same request gives the same picture without asking the
- * provider again, so repeating a turn costs nothing.
+ * provider again, so repeating a turn costs nothing. Only a picture of the `fallback` is not kept in
+ * place of the provider's: the next request asks the provider again.
  *
  * The cache is shared by all brands. A brand that uses the picture stores its own copy, because
  * removing a Media file also deletes what is behind its key.
  */
-export function createBackgrounds({ db, storage, provider }: BackgroundDeps) {
+export function createBackgrounds({ db, storage, provider, fallback }: BackgroundDeps) {
   /** Null when there is no such picture, or its file is gone. */
   async function read(promptHash: string): Promise<StoredImage | null> {
     const cached = await db.query.backgroundCache.findFirst({ where: { promptHash } });
@@ -34,8 +37,24 @@ export function createBackgrounds({ db, storage, provider }: BackgroundDeps) {
     return bytes ? readUpload(bytes, IMAGE_TYPES) : null;
   }
 
-  /** Returns the hash to `read` the picture with. */
+  /**
+   * Returns the hash to `read` the picture with. The `fallback` steps in for every problem, also a
+   * refused prompt, so an error always comes from the last provider that could help.
+   */
   async function make(request: BackgroundRequest): Promise<string> {
+    if (!fallback) return makeWith(provider, request);
+    try {
+      return await makeWith(provider, request);
+    } catch (error) {
+      if (!APICallError.isInstance(error)) throw error; // The run was stopped.
+      console.warn(
+        `[agent] ${provider.model} made no background, using ${fallback.model}: ${describeError(error)}`,
+      );
+      return makeWith(fallback, request);
+    }
+  }
+
+  async function makeWith(provider: ImageProvider, request: BackgroundRequest): Promise<string> {
     const { width, height, palette, signal } = request;
     const prompt = backgroundPrompt(request);
     const promptHash = new Bun.CryptoHasher("sha256")
@@ -62,7 +81,7 @@ export function createBackgrounds({ db, storage, provider }: BackgroundDeps) {
 }
 export type Backgrounds = ReturnType<typeof createBackgrounds>;
 
-/** FLUX.2 has no separate field for what to leave out, so the prompt itself says it. */
+/** FLUX has no separate field for what to leave out, so the prompt itself says it. */
 export function backgroundPrompt({ scene, palette }: Pick<BackgroundRequest, "scene" | "palette">) {
   return [
     scene.trim(),

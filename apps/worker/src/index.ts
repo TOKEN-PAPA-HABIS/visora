@@ -6,7 +6,7 @@ import {
   createBrandKitRun,
   createCampaignRun,
   createCutouts,
-  createImageProvider,
+  createImageProviders,
   createModels,
   createPhotoCheck,
 } from "@visora/agent";
@@ -31,7 +31,7 @@ const agent = createAgent({
     brand_kit: createBrandKitRun({ storage }),
     campaign: createCampaignRun({
       storage,
-      backgrounds: createBackgrounds({ db, storage, provider: createImageProvider(ENV) }),
+      backgrounds: createBackgrounds({ db, storage, ...createImageProviders(ENV) }),
       checkBrand: createBrandCheck({ model: models.qc }),
     }),
   },
@@ -49,7 +49,8 @@ const worker = await startWorker(ENV, {
   giveUpPhoto: photos.giveUp,
 });
 
-console.info(`[worker] ready, model ${ENV.AGENT_MODEL}, backgrounds from ${ENV.IMAGE_PROVIDER}`);
+const images = ENV.IMAGE_PROVIDER === "stub" ? "stub" : ENV.IMAGE_MODEL;
+console.info(`[worker] ready, model ${ENV.AGENT_MODEL}, backgrounds from ${images}`);
 if (!ENV.ANTHROPIC_API_KEY)
   console.warn(
     "[worker] ANTHROPIC_API_KEY is not set: runs will fail, and photos are hardly checked",
