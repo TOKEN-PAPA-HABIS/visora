@@ -22,8 +22,11 @@ import { useKeepFocus } from "./use-keep-focus";
 import { useProblemText } from "./use-problem-text";
 import { useReloadCampaign } from "./use-reload-campaign";
 
+const busy = { badge: "agent", icon: <Spinner aria-hidden className="size-3.5" /> } as const;
 const missing = {
-  making: { badge: "agent", icon: <Spinner aria-hidden className="size-3.5" /> },
+  making: busy,
+  /** What the user edited. */
+  checking: busy,
   paused: {
     badge: "warning",
     icon: <CirclePauseIcon aria-hidden className="size-3.5 text-warning-foreground" />,
@@ -33,7 +36,7 @@ const missing = {
     icon: <TriangleAlertIcon aria-hidden className="size-3.5 text-danger-foreground" />,
   },
 } as const;
-/** Why an item shows no design: the agent works on it, or has stopped. */
+/** Why an item shows no design: something is still working on it, or has stopped. */
 type Missing = keyof typeof missing;
 
 type Props = {
@@ -43,22 +46,23 @@ type Props = {
   missing: Missing;
   /** The last time the user sent this design back. */
   revision: Revision | undefined;
+  onEdit: () => void;
 };
 
-function toMissing({ run }: Revision): Missing {
+function toMissing({ run }: Revision): Exclude<Missing, "checking"> {
   if (run.status === "paused") return "paused";
   return run.status === "queued" || run.status === "running" ? "making" : "failed";
 }
 
 /** One design with its **Brand check** and what the user can decide about it. */
-export function DesignCard({ campaignId, item, missing: first, revision }: Props) {
+export function DesignCard({ campaignId, item, missing: first, revision, onEdit }: Props) {
   const t = useTranslations("campaign.designs");
   const { id, title, format, design, review } = item;
   const { width, height } = formats[format];
   const name = useDesignName()(item);
   const cardId = `design-${id}`;
   const revising = review === "revising" ? revision : undefined;
-  const reason = revising ? toMissing(revising) : first;
+  const reason = revising ? toMissing(revising) : review === "checking" ? review : first;
   const discarded = review === "discarded";
 
   return (
@@ -108,6 +112,7 @@ export function DesignCard({ campaignId, item, missing: first, revision }: Props
           cardId={cardId}
           item={item}
           revising={revising}
+          onEdit={onEdit}
         />
       )}
       {design && !discarded && <DesignNotes design={design} />}
@@ -118,6 +123,7 @@ export function DesignCard({ campaignId, item, missing: first, revision }: Props
 function NoDesign({ missing: reason, revising }: { missing: Missing; revising?: Revision }) {
   const t = useTranslations("campaign");
   const error = revising?.run.error;
+  const stopped = reason === "paused" || reason === "failed";
 
   return (
     <>
@@ -125,7 +131,7 @@ function NoDesign({ missing: reason, revising }: { missing: Missing; revising?: 
         aria-hidden
         className={cn(
           "absolute top-4 left-4 flex w-full flex-col gap-2",
-          reason !== "making" && "*:animate-none",
+          stopped && "*:animate-none",
         )}
       >
         <Skeleton className="h-2.5 w-1/2" />
@@ -133,8 +139,10 @@ function NoDesign({ missing: reason, revising }: { missing: Missing; revising?: 
       </div>
       <div className="flex size-full flex-col items-center justify-center gap-1.5 px-4 text-center text-muted-foreground">
         {missing[reason].icon}
-        {t(`designs.${revising ? "revising" : "missing"}.${reason}`)}
-        {reason !== "making" && error && error !== "goal_declined" && (
+        {reason === "checking"
+          ? t("designs.missing.checking")
+          : t(`designs.${revising ? "revising" : "missing"}.${reason}`)}
+        {stopped && error && error !== "goal_declined" && (
           <span className="text-2xs">{t(`agent.reasons.${error}`)}</span>
         )}
       </div>
@@ -179,11 +187,13 @@ function DesignActions({
   cardId,
   item: { id: assetId, title, format, design, review, revisionsLeft },
   revising,
+  onEdit,
 }: {
   campaignId: string;
   cardId: string;
   item: PlanItem;
   revising: Revision | undefined;
+  onEdit: () => void;
 }) {
   const t = useTranslations("campaign.designs");
   const tAgent = useTranslations("campaign.agent");
@@ -211,6 +221,11 @@ function DesignActions({
 
   const input = { campaignId, assetId };
   const small = { type: "button", size: "sm", focusableWhenDisabled: true } as const;
+  const edit = (
+    <Button {...small} variant="outline" onClick={start(onEdit)}>
+      {t("actions.edit")}
+    </Button>
+  );
   const leaveOut = (
     <Button
       {...small}
@@ -222,9 +237,9 @@ function DesignActions({
     </Button>
   );
 
-  // While the agent works there is nothing to decide.
+  // Meanwhile there is nothing to decide.
   const stopped = revising && toMissing(revising) !== "making";
-  if (review === "revising" && !stopped) return null;
+  if (review === "checking" || (review === "revising" && !stopped)) return null;
 
   const failed = design?.check?.passed === false;
   const hint =
@@ -267,6 +282,7 @@ function DesignActions({
             >
               {t("actions.revise")}
             </Button>
+            {edit}
             {leaveOut}
             <RevisionDialog
               open={dialogOpen}
@@ -308,6 +324,7 @@ function DesignActions({
             {t("actions.download")}
           </Button>
         )}
+        {review === "approved" && edit}
         {(review === "approved" || review === "discarded") && (
           <Button
             {...small}

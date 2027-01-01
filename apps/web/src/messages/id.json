@@ -391,7 +391,8 @@
       "designs_ready": "Desain siap",
       "needsAttention": "Perlu dicek",
       "revising": "Merevisi…",
-      "approved": "Disetujui"
+      "approved": "Disetujui",
+      "checking": "Mengecek…"
     },
     "agent": {
       "title": "Agen Visora",
@@ -608,12 +609,14 @@
         "checkFailed": "Perlu dicek {score}",
         "approved": "Disetujui",
         "discarded": "Tidak dipakai",
-        "revising": "Merevisi…"
+        "revising": "Merevisi…",
+        "checking": "Mengecek…"
       },
       "missing": {
         "making": "Membuat desain…",
         "paused": "Belum dibuat",
-        "failed": "Gagal dibuat"
+        "failed": "Gagal dibuat",
+        "checking": "Mengecek perubahan Anda…"
       },
       "slots": {
         "headline": "Teks utama",
@@ -642,12 +645,13 @@
         "discard": "Tidak dipakai",
         "undoApproval": "Batalkan persetujuan",
         "useAgain": "Pakai lagi",
-        "download": "Unduh PNG"
+        "download": "Unduh PNG",
+        "edit": "Edit teks"
       },
       "hints": {
-        "failed": "Belum bisa disetujui. Minta revisi, atau tandai tidak dipakai.",
+        "failed": "Belum bisa disetujui. Edit teksnya, minta revisi, atau tandai tidak dipakai.",
         "noRevisions": "Jatah {limit} revisi untuk desain ini sudah habis.",
-        "failedNoRevisions": "Belum bisa disetujui, dan jatah {limit} revisinya sudah habis. Anda bisa menandainya tidak dipakai."
+        "failedNoRevisions": "Belum bisa disetujui, dan jatah {limit} revisinya sudah habis. Anda masih bisa mengedit teksnya, atau menandainya tidak dipakai."
       },
       "reasons": {
         "too_dark": "Terlalu gelap",
@@ -681,6 +685,26 @@
       "download": {
         "zip": "Unduh ZIP ({count} desain)",
         "failed": "ZIP-nya belum bisa dibuat. Coba lagi sebentar lagi."
+      },
+      "editor": {
+        "title": "Edit teks “{name}”",
+        "description": "Perubahannya langsung terlihat di desain. Foto, latar, dan tata letaknya tetap.",
+        "loading": "Membuka desain…",
+        "color": "Warna {slot}",
+        "canBeEmpty": "Kosongkan kalau tidak perlu.",
+        "headlineRequired": "Teks utama wajib diisi.",
+        "tooLong": "Terlalu panjang untuk desain ini. Coba lebih singkat.",
+        "problems": "Desain ini belum lolos cek",
+        "recheck": {
+          "title": "Dicek ulang otomatis",
+          "text": "Begitu disimpan, desainnya dicek lagi: keterbacaan, ejaan, dan harga.",
+          "approved": "Desain ini sudah Anda setujui. Begitu perubahannya disimpan, desainnya dicek lagi dan perlu Anda setujui lagi."
+        },
+        "checking": "Menyimpan dan mengecek desain…",
+        "failed": "Perubahan Anda belum tersimpan karena desainnya belum bisa dicek. Coba simpan lagi sebentar lagi.",
+        "cancel": "Batal",
+        "close": "Tutup",
+        "save": "Simpan"
       }
     },
     "notFound": {

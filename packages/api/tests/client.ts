@@ -13,6 +13,7 @@ export const noQueue: Context["jobs"] = {
   enqueueRun: () => Promise.reject(new Error("This test has no queue; pass `jobs`")),
   enqueuePhotoCheck: () => Promise.reject(new Error("This test has no queue; pass `jobs`")),
   enqueueExport: () => Promise.reject(new Error("This test has no queue; pass `jobs`")),
+  enqueueEdit: () => Promise.reject(new Error("This test has no queue; pass `jobs`")),
 };
 
 /** Signs up a new user and returns a client that calls the procedures as that user. */

@@ -21,9 +21,14 @@ const LOST_PHOTO_QUEUE = "photo-check-lost";
 const EXPORT_QUEUE = "export";
 const LOST_EXPORT_QUEUE = "export-lost";
 
+/** One job draws and checks one design that the user edited. */
+const EDIT_QUEUE = "design-edit";
+const LOST_EDIT_QUEUE = "design-edit-lost";
+
 type RunJob = { runId: string };
 type PhotoJob = { mediaId: string };
 type ExportJob = { exportId: string };
+type EditJob = { versionId: string };
 
 const sharedOptions = {
   // A worker that dies stops sending heartbeats, and the job is retried.
@@ -45,13 +50,14 @@ const photoQueueOptions = {
   retryLimit: 3,
   deadLetter: LOST_PHOTO_QUEUE,
 };
-const exportQueueOptions = {
+/** For a job the user waits for, and can ask for again. */
+const shortQueueOptions = {
   ...sharedOptions,
   expireInSeconds: 2 * 60,
-  // The user waits for it, and can ask again.
   retryLimit: 2,
-  deadLetter: LOST_EXPORT_QUEUE,
 };
+const exportQueueOptions = { ...shortQueueOptions, deadLetter: LOST_EXPORT_QUEUE };
+const editQueueOptions = { ...shortQueueOptions, deadLetter: LOST_EDIT_QUEUE };
 
 async function startBoss(env: DatabaseConfig, options: ConstructorOptions) {
   const boss = new PgBoss({ connectionString: env.DATABASE_URL, schedule: false, ...options });
@@ -69,6 +75,9 @@ async function startBoss(env: DatabaseConfig, options: ConstructorOptions) {
   await boss.createQueue(LOST_EXPORT_QUEUE);
   await boss.createQueue(EXPORT_QUEUE, exportQueueOptions);
   await boss.updateQueue(EXPORT_QUEUE, exportQueueOptions);
+  await boss.createQueue(LOST_EDIT_QUEUE);
+  await boss.createQueue(EDIT_QUEUE, editQueueOptions);
+  await boss.updateQueue(EDIT_QUEUE, editQueueOptions);
   return boss;
 }
 
@@ -85,6 +94,8 @@ export type JobQueue = {
   enqueuePhotoCheck(tx: Transaction, mediaId: string): Promise<void>;
   /** Queues the building of a ZIP. */
   enqueueExport(tx: Transaction, exportId: string): Promise<void>;
+  /** Queues the **Brand check** of a design the user edited. */
+  enqueueEdit(tx: Transaction, versionId: string): Promise<void>;
   stop(): Promise<void>;
 };
 
@@ -110,6 +121,7 @@ export function createJobQueue(env: DatabaseConfig): JobQueue {
       send(tx, RUN_QUEUE, { runId } satisfies RunJob, { singletonKey: runId }),
     enqueuePhotoCheck: (tx, mediaId) => send(tx, PHOTO_QUEUE, { mediaId } satisfies PhotoJob),
     enqueueExport: (tx, exportId) => send(tx, EXPORT_QUEUE, { exportId } satisfies ExportJob),
+    enqueueEdit: (tx, versionId) => send(tx, EDIT_QUEUE, { versionId } satisfies EditJob),
     async stop() {
       await (await started)?.stop();
     },
@@ -127,6 +139,9 @@ export type JobHandlers = {
   buildExport(exportId: string): Promise<void>;
   /** Called once the job of an export has used up its retries. */
   giveUpExport(exportId: string): Promise<void>;
+  checkEdit(versionId: string, signal: AbortSignal): Promise<void>;
+  /** Called once the job of an edit has used up its retries. */
+  giveUpEdit(versionId: string): Promise<void>;
 };
 
 /** The working side, for `apps/worker`. */
@@ -162,6 +177,15 @@ export async function startWorker(env: DatabaseConfig, handlers: JobHandlers) {
     pollingIntervalSeconds: 1,
   });
   await work<ExportJob>(LOST_EXPORT_QUEUE, ({ exportId }) => handlers.giveUpExport(exportId));
+  await work<EditJob>(
+    EDIT_QUEUE,
+    ({ versionId }, signal) => handlers.checkEdit(versionId, signal),
+    {
+      localConcurrency: 2,
+      pollingIntervalSeconds: 1,
+    },
+  );
+  await work<EditJob>(LOST_EDIT_QUEUE, ({ versionId }) => handlers.giveUpEdit(versionId));
 
   return {
     /** Waits up to `timeoutSeconds` for running jobs, then returns them to the queue. */

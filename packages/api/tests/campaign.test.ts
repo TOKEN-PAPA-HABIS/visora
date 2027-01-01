@@ -4,6 +4,8 @@ import { brandKit, media, product } from "@visora/db/schema/brand";
 import { asset, assetVersion, campaign } from "@visora/db/schema/campaign";
 import { campaignExport } from "@visora/db/schema/output";
 import { createTestDatabase } from "@visora/db/testing";
+import { createDesign } from "@visora/design-doc";
+import { sampleBrand } from "@visora/design-doc/samples";
 import type { AssetCopy } from "@visora/design-doc/schema";
 import { afterAll, beforeAll, expect, test } from "bun:test";
 import { eq } from "drizzle-orm";
@@ -28,6 +30,7 @@ async function seller({ approvedKit = true } = {}) {
       ...noQueue,
       enqueueRun: async (_, runId) => void queued.push(runId),
       enqueueExport: async (_, exportId) => void queued.push(exportId),
+      enqueueEdit: async (_, versionId) => void queued.push(versionId),
     },
   });
   const { id: brandId } = await client.brand.save({
@@ -304,14 +307,11 @@ async function makeDesign(
       reason: "initial",
       renderMediaId: render!.id,
       ...check,
-      designDoc: {
-        version: 1,
-        width: 1080,
-        height: 1350,
+      designDoc: createDesign({
         layoutKey: "feed-text",
         content: { copy, background: null, photo: null },
-        layers: [],
-      },
+        brand: sampleBrand,
+      }),
     })
     .returning();
   await db
@@ -831,4 +831,132 @@ test("only approved designs can be downloaded, one by one or together", async ()
     code: "CAMPAIGN_NOT_FOUND",
   });
   await expect(other.export.get({ exportId })).rejects.toMatchObject({ code: "EXPORT_NOT_FOUND" });
+});
+
+/** Two logos for the kit of `brandId`, which a design needs. */
+async function addLogos(brandId: string) {
+  const logo = { brandId, mime: "image/png", height: 100, sizeBytes: 1 };
+  const [dark, light] = await db
+    .insert(media)
+    .values([
+      { ...logo, kind: "logo", storageKey: `brands/${brandId}/on-dark.png`, width: 300 },
+      { ...logo, kind: "logo_variant", storageKey: `brands/${brandId}/on-light.png`, width: 200 },
+    ])
+    .returning();
+  await db
+    .update(brandKit)
+    .set({ logoOnDarkMediaId: dark!.id, logoOnLightMediaId: light!.id })
+    .where(eq(brandKit.brandId, brandId));
+}
+const newTexts = {
+  copy: { headline: "Diskon 20% hari ini" },
+  colors: { headline: "accent" },
+} as const;
+/** What the worker does when the **Brand check** of an edit has a result. */
+async function finishEdit(assetId: string, versionId: string, qcPassed: boolean) {
+  await db
+    .update(assetVersion)
+    .set({ qcPassed, qcScore: 90 })
+    .where(eq(assetVersion.id, versionId));
+  const status = qcPassed ? "ready" : "qc_failed";
+  await db.update(asset).set({ status, currentVersionId: versionId }).where(eq(asset.id, assetId));
+}
+
+test("the editor gets a design with everything to draw it", async () => {
+  const { client, campaignId, brandId, designs } = await designed(true);
+  await addLogos(brandId);
+  const design = await client.asset.design(designs[0]!);
+  expect(design).toMatchObject({
+    versionId: designs[0]!.versionId,
+    doc: { layoutKey: "feed-text", content: { copy: { headline: "Diskon 20%" } } },
+    brand: {
+      palette: { accent: { name: "Espresso" } },
+      fonts: { heading: "fraunces", body: "inter" },
+      logos: { onDark: { width: 300, height: 100 }, onLight: { width: 200, height: 100 } },
+    },
+    images: { background: null, photo: null, logoOnDark: expect.stringContaining("on-dark.png") },
+  });
+  // Where the files are is nobody's business.
+  expect(design.brand.logos.onDark).toEqual({ width: 300, height: 100 });
+
+  await client.asset.discard(designs[0]!);
+  await expect(client.asset.design(designs[0]!)).rejects.toMatchObject({ code: "ASSET_CHANGED" });
+  const { client: other } = await seller();
+  await expect(
+    other.asset.design({ campaignId, assetId: designs[0]!.assetId }),
+  ).rejects.toMatchObject({
+    code: "ASSET_NOT_FOUND",
+  });
+});
+
+test("an edit waits for its check, and then needs an approval again", async () => {
+  const { client, campaignId, brandId, queued, get, designs } = await designed(true, true);
+  const [mine, other] = [designs[0]!, designs[1]!];
+  await addLogos(brandId);
+  await client.asset.approve({ campaignId, designs });
+
+  await expect(
+    client.asset.edit({ ...mine, copy: { headline: "Diskon".repeat(33) }, colors: {} }),
+  ).rejects.toMatchObject({ code: "TEXT_TOO_LONG" });
+  const { versionId } = await client.asset.edit({ ...mine, ...newTexts });
+  const edit = { ...mine, versionId };
+  expect(queued).toEqual([versionId]);
+  expect(await client.asset.editStatus(edit)).toEqual({ status: "checking" });
+  expect(await get()).toMatchObject({
+    state: "designs_ready",
+    review: { total: 2, approved: 1, checking: 1 },
+    plan: { items: [{ review: "checking", design: null }, { review: "approved" }] },
+  });
+  expect((await client.campaign.list()).campaigns[0]!.review).toMatchObject({ checking: 1 });
+  // Nothing else happens to a design while its edit is being checked.
+  for (const change of [
+    () => client.asset.edit({ ...mine, ...newTexts }),
+    () => client.asset.reopen(mine),
+    () => client.asset.discard(mine),
+  ]) {
+    await expect(change()).rejects.toMatchObject({ code: "ASSET_CHANGED" });
+  }
+
+  await finishEdit(mine.assetId, versionId, true);
+  expect(await client.asset.editStatus(edit)).toEqual({
+    status: "saved",
+    check: { passed: true, score: 90, problems: [] },
+  });
+  const { doc, ...design } = await client.asset.design(mine);
+  expect(design.versionId).toBe(versionId);
+  expect(doc).toMatchObject({ layoutKey: "feed-text", content: newTexts });
+  expect(doc.layers).toContainEqual(
+    expect.objectContaining({ type: "text", slot: "headline", color: "accent" }),
+  );
+  const after = await get();
+  expect(after).toMatchObject({ review: { approved: 1, checking: 0 } });
+  expect(after.plan!.items[0]).toMatchObject({ review: "open", revisionsLeft: 2 });
+
+  await expect(client.asset.edit({ ...mine, ...newTexts })).rejects.toMatchObject({
+    code: "ASSET_CHANGED",
+  });
+  const { client: stranger } = await seller();
+  await expect(stranger.asset.edit({ ...other, ...newTexts })).rejects.toMatchObject({
+    code: "CAMPAIGN_NOT_FOUND",
+  });
+  await expect(stranger.asset.editStatus(edit)).rejects.toMatchObject({ code: "ASSET_NOT_FOUND" });
+});
+
+test("an edit that could not be checked leaves the design and its approval as they were", async () => {
+  const { client, campaignId, brandId, get, designs } = await designed(true);
+  await addLogos(brandId);
+  await client.asset.approve({ campaignId, designs });
+  const { versionId } = await client.asset.edit({ ...designs[0]!, ...newTexts });
+  const edit = { ...designs[0]!, versionId };
+  const notApproved = { code: "ASSET_NOT_APPROVED" };
+  await expect(client.export.png(designs[0]!)).rejects.toMatchObject(notApproved);
+  await expect(client.export.zip({ campaignId })).rejects.toMatchObject(notApproved);
+  // The worker gave up.
+  await db.delete(assetVersion).where(eq(assetVersion.id, versionId));
+  expect(await client.asset.editStatus(edit)).toEqual({ status: "failed" });
+  expect(await get()).toMatchObject({
+    review: { approved: 1 },
+    plan: { items: [{ review: "approved", design: { versionId: designs[0]!.versionId } }] },
+  });
+  await client.asset.edit({ ...designs[0]!, ...newTexts });
 });

@@ -30,6 +30,8 @@ async function work(continueRun: JobHandlers["continueRun"], others: Partial<Job
       giveUpPhoto: nothing,
       buildExport: nothing,
       giveUpExport: nothing,
+      checkEdit: nothing,
+      giveUpEdit: nothing,
       ...others,
     },
   );

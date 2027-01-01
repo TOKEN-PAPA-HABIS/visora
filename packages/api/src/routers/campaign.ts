@@ -20,6 +20,7 @@ import {
 } from "../contracts/agent-run";
 import {
   type Campaign,
+  type DesignCheck,
   MAX_CAMPAIGNS_PER_MONTH,
   MAX_PLAN_CHANGES,
   MAX_PLAN_ITEMS,
@@ -45,6 +46,9 @@ import { findBrand } from "./brand";
 export type Transaction = Parameters<Parameters<Database["transaction"]>[0]>[0];
 type SignedIn = Context & { session: Session };
 
+/** An edit by the user that still waits for its **Brand check**. */
+export const pendingEdit = { reason: "edit", qcPassed: { isNull: true } } as const;
+
 /** The newest run and the open **Approval** decide the state; a campaign always has a run. */
 const withProgress = {
   agentRuns: {
@@ -63,6 +67,10 @@ const withProgress = {
         limit: 1,
         columns: { status: true },
       },
+      versions: {
+        where: pendingEdit,
+        columns: { reason: true, qcPassed: true },
+      },
     },
   },
 } as const;
@@ -80,7 +88,7 @@ function findCampaign({ db, session }: { db: Database; session: Session }, id: s
           product: { with: { photo: true } },
           currentVersion: { with: { render: true } },
           versions: {
-            columns: { id: true },
+            columns: { id: true, reason: true, qcPassed: true },
             with: { approvals: { where: { decision: "rejected" } } },
           },
           revisionRuns: {
@@ -132,27 +140,36 @@ export const isWorking = ({ status }: Pick<typeof agentRun.$inferSelect, "status
 type Reviewed = Pick<Row["assets"][number], "status"> & {
   /** The newest first. */
   revisionRuns: Parameters<typeof isWorking>[0][];
+  versions: Pick<Row["assets"][number]["versions"][number], "reason" | "qcPassed">[];
 };
 
 /** Until its run ends, also when the new design has already passed: only then is there an answer. */
 const isBeingRevised = ({ revisionRuns: [run] }: Reviewed) => !!run && isWorking(run);
 
+/** The user's edit becomes the design once its **Brand check** has a result. */
+const isBeingChecked = ({ versions }: Pick<Reviewed, "versions">) =>
+  versions.some(({ reason, qcPassed }) => reason === "edit" && qcPassed === null);
+
+const isBusy = (asset: Reviewed) => isBeingRevised(asset) || isBeingChecked(asset);
+
 function toReviewSummary(assets: Reviewed[]): ReviewSummary {
   const used = assets.filter(({ status }) => status !== "discarded");
   const revising = used.filter(isBeingRevised);
   const total = (wanted: Reviewed["status"]) =>
-    used.filter((asset) => asset.status === wanted && !isBeingRevised(asset)).length;
+    used.filter((asset) => asset.status === wanted && !isBusy(asset)).length;
   return {
     total: used.length,
     approved: total("approved"),
     failedChecks: total("qc_failed"),
     revising: revising.length,
+    checking: used.filter(isBeingChecked).length,
     stoppedRevisions: total("rejected"),
   };
 }
 
 function toReview(asset: Reviewed): PlanItem["review"] {
   if (isBeingRevised(asset)) return "revising";
+  if (isBeingChecked(asset)) return "checking";
   const { status } = asset;
   switch (status) {
     case "planned":
@@ -169,20 +186,30 @@ function toReview(asset: Reviewed): PlanItem["review"] {
   }
 }
 
+/** Null when the **Brand check** has not run on this version. */
+export const toCheck = ({
+  qcPassed: passed,
+  qcScore: score,
+  qcReport,
+}: Pick<
+  NonNullable<Row["assets"][number]["currentVersion"]>,
+  "qcPassed" | "qcScore" | "qcReport"
+>): DesignCheck | null =>
+  passed === null || score === null ? null : { passed, score, problems: qcReport?.problems ?? [] };
+
 async function toDesign(
   { storage }: Context,
   { currentVersion, copy }: Row["assets"][number],
   review: PlanItem["review"],
 ): Promise<PlanItem["design"]> {
-  if (!currentVersion?.render || !review || review === "revising") return null;
-  const { id: versionId, render, designDoc, qcPassed, qcScore, qcReport } = currentVersion;
+  if (!currentVersion?.render || !review || review === "revising" || review === "checking") {
+    return null;
+  }
+  const { id: versionId, render, designDoc } = currentVersion;
   return {
     versionId,
     imageUrl: await storage.signDownload(render.storageKey),
-    check:
-      qcPassed === null || qcScore === null
-        ? null
-        : { passed: qcPassed, score: qcScore, problems: qcReport?.problems ?? [] },
+    check: toCheck(currentVersion),
     corrections: textSlots.flatMap((slot) => {
       const [from, to] = [copy[slot], designDoc.content.copy[slot]];
       return from && to && from !== to ? [{ slot, from, to }] : [];

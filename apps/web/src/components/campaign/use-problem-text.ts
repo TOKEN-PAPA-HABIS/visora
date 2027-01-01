@@ -17,6 +17,8 @@ export function useProblemText() {
         return t("goalBox.problems.CAMPAIGN_LIMIT", { limit: MAX_CAMPAIGNS_PER_MONTH });
       case "REVISION_LIMIT":
         return t("campaign.designs.hints.noRevisions", { limit: MAX_REVISIONS });
+      case "TEXT_TOO_LONG":
+        return t("campaign.designs.editor.tooLong");
       case "BRAND_CHECK_FAILED":
         return t("campaign.designs.hints.failed");
       default:

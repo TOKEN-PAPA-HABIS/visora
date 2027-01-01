@@ -1,11 +1,9 @@
 import { useMutation } from "@tanstack/react-query";
 
+import { poll } from "@/lib/poll";
 import { client, orpc } from "@/utils/orpc";
 
 import { useReloadCampaign } from "./use-reload-campaign";
-
-const POLL_MS = 700;
-const MAX_WAIT_MS = 2 * 60 * 1000;
 
 /** The storage server tells the browser to save the file, so the page stays where it is. */
 function save({ url }: { url: string }) {
@@ -24,14 +22,12 @@ export function useZipDownload() {
   return useMutation({
     mutationFn: async (campaignId: string) => {
       const input = await client.export.zip({ campaignId });
-      const until = Date.now() + MAX_WAIT_MS;
-      while (Date.now() < until) {
-        const made = await client.export.get(input);
-        if (made.status === "ready") return made;
-        if (made.status === "failed") break;
-        await new Promise((resolve) => setTimeout(resolve, POLL_MS));
-      }
-      throw new Error("The ZIP was not made");
+      const made = await poll(async () => {
+        const answer = await client.export.get(input);
+        return answer.status === "queued" ? null : answer;
+      });
+      if (made?.status !== "ready") throw new Error("The ZIP was not made");
+      return made;
     },
     ...useReloadOnError(),
     onSuccess: save,
