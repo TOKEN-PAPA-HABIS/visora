@@ -1,6 +1,65 @@
 # Deploy
 
-The rules for production are in `docs/product-brief.md` 9 and ADR 0001. Production is not set up yet. This file covers **staging**.
+Two sites run on the owner's VPS: **production**, which the public and the judges use, and **staging**, a preview for the team. The decisions behind them are in `docs/product-brief.md` 9 and ADR 0001.
+
+## Production
+
+`https://visora.rugefx.dev` is open to everyone. It is the same as staging, except for what this table says. `docker-compose.production.yml` takes its containers from `docker-compose.staging.yml`, so a change to a service there reaches both sites.
+
+| Part          | Where                                                                                                                                                                                                                                       |
+| ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Checkout      | `/opt/apps/visora`                                                                                                                                                                                                                          |
+| Containers    | `docker-compose.production.yml`, project `visora-production`: `web` on `127.0.0.1:3100`, `rustfs` on `127.0.0.1:3103`, and `worker`, `migrate` and `postgres`, which are not published                                                      |
+| Settings      | The same three files as staging, with their own generated secrets and their own `ANTHROPIC_API_KEY`. `DESIGN_GALLERY` is not set, so `/design` answers 404. The models are those of staging, so what was tried there is what the judges see |
+| HTTPS, access | In `/etc/caddy/Caddyfile`: `visora.rugefx.dev` and `visora-files.rugefx.dev`, both without `basic_auth`. Cloudflare proxies both                                                                                                            |
+| Backups       | `~/backups/visora`, every night at 02:30, kept for 7 days                                                                                                                                                                                   |
+
+The Compose project is **not** called `visora`: that is the local database of the development checkout on the same machine.
+
+### Update it
+
+Try the change on staging first. Production does not follow `main` by itself. On the VPS:
+
+```sh
+cd /opt/apps/visora
+scripts/backup-production.sh
+git switch main && git pull --ff-only
+docker compose -f docker-compose.production.yml up -d --build
+```
+
+The site stays up while the images are built, and is away for some seconds when the containers are replaced. Running **Agent runs** continue in the new worker.
+
+### Go back to the version before
+
+```sh
+cd /opt/apps/visora
+git log --oneline -5                  # find the last good commit
+git switch --detach <commit>
+docker compose -f docker-compose.production.yml up -d --build
+```
+
+Migrations are not undone. An older version usually works with a newer database; when it does not, also put the backup from before the update back. Return to `main` with the steps under "Update it".
+
+### Backups
+
+`scripts/backup-production.sh` saves the database. Cron runs it, and its log is `~/backups/visora/backup.log`. The backups are on the same disk as the site and do not hold the files of users, which are in the volume `visora-production_rustfs_data`. So they help against a bad migration or a wrong delete, not against losing the server.
+
+To put one back, which **replaces everything** saved since then:
+
+```sh
+cd /opt/apps/visora
+docker compose -f docker-compose.production.yml stop web worker
+docker compose -f docker-compose.production.yml exec -T postgres \
+  sh -c 'dropdb -U postgres --force visora && createdb -U postgres visora && pg_restore -U postgres -d visora --exit-on-error' \
+  < ~/backups/visora/<file>.dump
+docker compose -f docker-compose.production.yml up -d
+```
+
+To only look inside a backup, restore it into a database with another name.
+
+### Visitors' addresses
+
+Better Auth limits sign-in attempts per IP address, which it reads from `X-Forwarded-For`. Behind Cloudflare, Caddy would fill in an address of Cloudflare there, and strangers would share one limit. So the Caddy site passes on `CF-Connecting-IP`, but only for requests that really come from [Cloudflare's addresses](https://www.cloudflare.com/ips/).
 
 ## Staging
 

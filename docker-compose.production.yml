@@ -1,0 +1,43 @@
+# The public site at https://visora.rugefx.dev. See docs/deploy.md.
+# Run it from its own checkout, never from the one you develop in.
+# It is staging with other ports, so what was tried on staging is what runs here. The name keeps its
+# containers and volumes apart from staging, and from the local database, whose project is `visora`.
+name: visora-production
+
+services:
+  web:
+    extends:
+      file: docker-compose.staging.yml
+      service: web
+    ports: !override
+      - "127.0.0.1:3100:3001"
+
+  worker:
+    extends:
+      file: docker-compose.staging.yml
+      service: worker
+
+  migrate:
+    extends:
+      file: docker-compose.staging.yml
+      service: migrate
+
+  postgres:
+    extends:
+      file: docker-compose.staging.yml
+      service: postgres
+
+  rustfs:
+    extends:
+      file: docker-compose.staging.yml
+      service: rustfs
+    ports: !override
+      - "127.0.0.1:3103:9000"
+
+volumes:
+  postgres_data:
+  rustfs_data:
+
+secrets:
+  web_env:
+    file: apps/web/.env
