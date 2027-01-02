@@ -156,7 +156,7 @@ Online sellers who make their own content need regular promotional material in m
 | `run_brand_qc`        | Contrast, text size, stray text (vision), spelling, off-palette colours                                                 | Local compute + API |
 | `schedule_post`       | Put an approved asset on the calendar at its plan item's publish time                                                   | DB write            |
 
-The proposal also names `export_assets`. It is not a tool: the user downloads with a button (ADR 0016).
+The proposal also names `export_assets` and `schedule_post`. Neither is an agent tool: the user downloads with a button (ADR 0016), and `/calendar` lists approved assets directly by `asset.publish_at` without writing `scheduled_post` rows (2027-01-01).
 
 `render_template` keeps its proposal name, but what it renders is a **Layout**; there is no user-facing template system (ADR 0003).
 
@@ -438,7 +438,7 @@ The repo is the source of truth for stack and versions: see `package.json`, `bun
 
 Add each library in the PR that first uses it. Check its licence first: no AGPL or non-commercial code or models inside the app.
 
-We write these ourselves: the agent loop, approvals, the brand check rules, quotas, Layouts, the `DesignDoc` format, and the calendar (a month grid of reminders, and the first thing to be simplified if time runs short).
+We write these ourselves: the agent loop, approvals, the brand check rules, quotas, Layouts, the `DesignDoc` format, and the calendar (simplified to a list of approved designs by publish time).
 
 ### 7.3 Authentication [DECIDED, grill 2026-12-16]
 
@@ -461,7 +461,7 @@ apps/
       (app)/home/         placeholder for now
       (app)/campaigns/    ✚ list + [id] workspace
       brand-kit/          onboarding + gate 1
-      (app)/calendar/     ✚
+      (app)/calendar/     approved designs by date
       (app)/media/        products
       (app)/settings/     ✚ incl. language preferences
     src/services.ts       wiring: db, auth, queue, storage
