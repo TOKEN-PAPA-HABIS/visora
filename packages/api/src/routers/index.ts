@@ -6,6 +6,7 @@ import { approvalRouter } from "./approval";
 import { assetRouter } from "./asset";
 import { brandRouter } from "./brand";
 import { brandKitRouter } from "./brand-kit";
+import { calendarRouter } from "./calendar";
 import { campaignRouter } from "./campaign";
 import { exportRouter } from "./export";
 import { mediaRouter } from "./media";
@@ -26,6 +27,7 @@ export const appRouter = {
   product: productRouter,
   brandKit: brandKitRouter,
   campaign: campaignRouter,
+  calendar: calendarRouter,
   asset: assetRouter,
   export: exportRouter,
   approval: approvalRouter,

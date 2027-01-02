@@ -717,6 +717,7 @@
     "menu": "Account",
     "brandKit": "Brand Kit",
     "products": "Products",
+    "calendar": "Content Calendar",
     "signOut": "Sign out",
     "signOutFailed": "We couldn't sign you out. Try again.",
     "theme": "Theme",
@@ -728,6 +729,20 @@
     "title": "This could not be loaded",
     "text": "Check your internet connection, then try again.",
     "retry": "Try again"
+  },
+  "calendar": {
+    "title": "Content Calendar",
+    "subtitle": "Approved designs that have a publish time.",
+    "navigation": "Month navigation",
+    "previousMonth": "Previous month",
+    "nextMonth": "Next month",
+    "today": "Today",
+    "timeWib": "{time} WIB",
+    "empty": {
+      "title": "No scheduled designs this month",
+      "description": "Approve a design that has a publish time in one of your campaigns to see it here.",
+      "action": "Go to campaigns"
+    }
   },
   "products": {
     "title": "Products",

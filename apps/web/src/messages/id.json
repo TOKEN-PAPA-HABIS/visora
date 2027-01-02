@@ -717,6 +717,7 @@
     "menu": "Akun",
     "brandKit": "Brand Kit",
     "products": "Produk",
+    "calendar": "Kalender Konten",
     "signOut": "Keluar",
     "signOutFailed": "Kami tidak bisa mengeluarkan Anda. Coba lagi.",
     "theme": "Tema tampilan",
@@ -728,6 +729,20 @@
     "title": "Data belum bisa dimuat",
     "text": "Periksa koneksi internet Anda, lalu coba lagi.",
     "retry": "Coba lagi"
+  },
+  "calendar": {
+    "title": "Kalender Konten",
+    "subtitle": "Daftar desain yang sudah disetujui dan memiliki jadwal tayang.",
+    "navigation": "Navigasi bulan",
+    "previousMonth": "Bulan sebelumnya",
+    "nextMonth": "Bulan berikutnya",
+    "today": "Hari ini",
+    "timeWib": "{time} WIB",
+    "empty": {
+      "title": "Belum ada jadwal tayang di bulan ini",
+      "description": "Setujui desain yang memiliki waktu tayang di rencana kampanye Anda agar muncul di sini.",
+      "action": "Lihat kampanye"
+    }
   },
   "products": {
     "title": "Produk",
