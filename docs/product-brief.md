@@ -554,7 +554,7 @@ The official competition deployment runs on the **owner's VPS** (Docker Compose 
 
 - **HTTPS**: Caddy `reverse_proxy` from an app subdomain to `127.0.0.1:3100`. The RustFS S3 API gets a second subdomain, so browsers use presigned GET/PUT directly while buckets stay private. The domains are `visora.rugefx.dev` and `visora-files.rugefx.dev` [DECIDED 2027-01-01].
 - **Staging** [DONE 2026-12-23]: `visora-staging.rugefx.dev`, behind a shared password, for previews within the team (`docs/deploy.md`).
-- **Deploy** [DONE 2027-01-02]: by hand until the submission, following `docs/deploy.md`. A GitHub Actions job that deploys every merge was planned; it is not worth its risk in the last days.
+- **Deploy** [DONE 2027-01-02]: by hand, following `docs/deploy.md` (ADR 0017).
 - **Database**: Postgres 18 in compose, with a daily `pg_dump` via cron, keeping the last 7.
 - **Secrets**: prod API keys live only in the prod `.env` on the VPS and are never shared with members' dev keys.
 

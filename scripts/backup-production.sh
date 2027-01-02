@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
-# Saves the production database and keeps the backups of the last 7 days. Cron runs it every night.
+# Saves the production database and keeps the last 7 backups. Cron runs it every night.
 # See docs/deploy.md for how to put a backup back.
 set -euo pipefail
 umask 077
 
 compose="$(cd "$(dirname "$0")/.." && pwd)/docker-compose.production.yml"
-folder="${BACKUP_DIR:-$HOME/backups/visora}"
+folder="$HOME/backups/visora"
 file="$folder/visora-$(date +%Y%m%d-%H%M%S).dump"
 
 mkdir -p "$folder"
@@ -14,6 +14,6 @@ trap 'rm -f "$file.part"' EXIT
 docker compose -f "$compose" exec -T postgres pg_dump -U postgres -Fc visora > "$file.part"
 mv "$file.part" "$file"
 
-# Only reached after a good dump, so a broken cron job never deletes the last good one.
-find "$folder" -name 'visora-*.dump' -mtime +6 -delete
+# At least 7 stay, and all of the last week: several made by hand on one day do not push out older ones.
+ls -1t "$folder"/visora-*.dump | tail -n +8 | xargs -r -I{} find {} -mtime +6 -delete
 echo "$(date '+%F %T') saved $file ($(du -h "$file" | cut -f1))"
