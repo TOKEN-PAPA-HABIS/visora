@@ -4,7 +4,7 @@ import { ORPCError } from "@orpc/client";
 import { useMutation } from "@tanstack/react-query";
 import {
   type Campaign,
-  MAX_CAMPAIGNS_PER_MONTH,
+  MAX_CAMPAIGNS,
   MAX_PLAN_CHANGES,
   MAX_PLAN_ITEMS,
   type Plan,
@@ -135,7 +135,10 @@ export function CampaignPlan({ campaign }: { campaign: Campaign | undefined }) {
       ? actionError.code === "PLAN_EMPTY"
         ? t("gate.emptyHint")
         : actionError.code === "CAMPAIGN_LIMIT"
-          ? tGoalProblems("CAMPAIGN_LIMIT", { limit: MAX_CAMPAIGNS_PER_MONTH })
+          ? tGoalProblems("CAMPAIGN_LIMIT", {
+              limit: MAX_CAMPAIGNS,
+              period: actionError.data.period,
+            })
           : tAgent("stale")
       : tAgent("actionFailed")
     : null;

@@ -119,7 +119,7 @@ An approved **Asset** placed at its publish time in the content calendar as a re
 _Avoid_: Publication, auto-post
 
 **Quota**:
-How many **Campaigns** and **Assets** an account may create per calendar month. Exports are unlimited.
+How many **Campaigns** and **Assets** an account may create per calendar month, or per day for the demo account the judges share. Exports are unlimited.
 _Avoid_: Plan (that word means a **Campaign**'s **Plan**), credits, package
 
 ## Flagged ambiguities

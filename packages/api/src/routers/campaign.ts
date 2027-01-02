@@ -21,12 +21,13 @@ import {
 import {
   type Campaign,
   type DesignCheck,
-  MAX_CAMPAIGNS_PER_MONTH,
+  MAX_CAMPAIGNS,
   MAX_PLAN_CHANGES,
   MAX_PLAN_ITEMS,
   MAX_REVISIONS,
   type Plan,
   type PlanItem,
+  type QuotaPeriod,
   type ReviewSummary,
   type Revision,
   campaignListSchema,
@@ -354,18 +355,23 @@ async function toCampaign(context: Context, row: Row): Promise<Campaign> {
   return { ...base, state: current.state };
 }
 
+/** Many people share the demo account, so it gets new campaigns every day. */
+function quotaPeriodOf({ session, demoAccountEmail }: SignedIn): QuotaPeriod {
+  return session.user.email === demoAccountEmail?.toLowerCase() ? "day" : "month";
+}
+
 /**
- * The campaigns that count this month (Jakarta): those with a **Plan**, and those whose first one is
- * still being made. A campaign that never got a plan costs the user nothing.
+ * The campaigns that count in the current period (Jakarta): those with a **Plan**, and those whose
+ * first one is still being made. A campaign that never got a plan costs the user nothing.
  */
-async function countCampaigns(db: Database | Transaction, brandId: string) {
+async function countCampaigns(db: Database | Transaction, brandId: string, period: QuotaPeriod) {
   const [counted] = await db
     .select({ used: count() })
     .from(campaign)
     .where(
       and(
         eq(campaign.brandId, brandId),
-        sql`date_trunc('month', ${campaign.createdAt} at time zone 'Asia/Jakarta') = date_trunc('month', now() at time zone 'Asia/Jakarta')`,
+        sql`date_trunc(${period}, ${campaign.createdAt} at time zone 'Asia/Jakarta') = date_trunc(${period}, now() at time zone 'Asia/Jakarta')`,
         sql`(${campaign.plan} is not null or exists (select 1 from ${agentRun} where ${agentRun.campaignId} = ${campaign.id} and ${agentRun.status} <> 'failed'))`,
       ),
     );
@@ -473,8 +479,9 @@ export const campaignRouter = {
           columns: { id: true },
         });
         if (!kit) throw errors.BRAND_KIT_REQUIRED();
-        if ((await countCampaigns(tx, owner.id)) >= MAX_CAMPAIGNS_PER_MONTH) {
-          throw errors.CAMPAIGN_LIMIT();
+        const period = quotaPeriodOf(context);
+        if ((await countCampaigns(tx, owner.id, period)) >= MAX_CAMPAIGNS) {
+          throw errors.CAMPAIGN_LIMIT({ data: { period } });
         }
         const [created] = await tx
           .insert(campaign)
@@ -505,15 +512,16 @@ export const campaignRouter = {
     }),
 
   list: protectedProcedure.output(campaignListSchema).handler(async ({ context }) => {
+    const period = quotaPeriodOf(context);
     const owner = await findBrand(context);
-    if (!owner) return { campaigns: [], quota: { used: 0, limit: MAX_CAMPAIGNS_PER_MONTH } };
+    if (!owner) return { campaigns: [], quota: { used: 0, limit: MAX_CAMPAIGNS, period } };
     const [rows, used] = await Promise.all([
       context.db.query.campaign.findMany({
         where: { brandId: owner.id },
         orderBy: { updatedAt: "desc", id: "desc" },
         with: withProgress,
       }),
-      countCampaigns(context.db, owner.id),
+      countCampaigns(context.db, owner.id, period),
     ]);
     return {
       campaigns: rows.map((row) => ({
@@ -527,7 +535,7 @@ export const campaignRouter = {
         period: toPeriod(row),
         updatedAt: row.updatedAt,
       })),
-      quota: { used, limit: MAX_CAMPAIGNS_PER_MONTH },
+      quota: { used, limit: MAX_CAMPAIGNS, period },
     };
   }),
 
@@ -546,8 +554,9 @@ export const campaignRouter = {
         if (!current) throw errors.CAMPAIGN_NOT_FOUND();
         if (stateOf(current).state !== "failed") throw errors.CAMPAIGN_NOT_FAILED();
         const { brandId, plan } = current;
-        if (!plan && (await countCampaigns(tx, brandId)) >= MAX_CAMPAIGNS_PER_MONTH) {
-          throw errors.CAMPAIGN_LIMIT();
+        const period = quotaPeriodOf(context);
+        if (!plan && (await countCampaigns(tx, brandId, period)) >= MAX_CAMPAIGNS) {
+          throw errors.CAMPAIGN_LIMIT({ data: { period } });
         }
         if (goal && !plan)
           await tx.update(campaign).set({ goal }).where(eq(campaign.id, campaignId));

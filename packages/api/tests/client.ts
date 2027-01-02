@@ -19,7 +19,8 @@ export const noQueue: Context["jobs"] = {
 /** Signs up a new user and returns a client that calls the procedures as that user. */
 export async function signedInClient(
   db: Database,
-  context: Partial<Pick<Context, "placeholder" | "jobs" | "storage">> = {},
+  context: Partial<Pick<Context, "placeholder" | "jobs" | "storage" | "demoAccountEmail">> = {},
+  email = `${crypto.randomUUID()}@example.com`,
 ) {
   const auth = createAuth(
     { BETTER_AUTH_URL, BETTER_AUTH_SECRET: "test-secret-test-secret-test-secret" },
@@ -28,7 +29,7 @@ export async function signedInClient(
   const response = await auth.api.signUpEmail({
     body: {
       name: "Test User",
-      email: `${crypto.randomUUID()}@example.com`,
+      email,
       password: crypto.randomUUID(),
     },
     asResponse: true,

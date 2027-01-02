@@ -17,6 +17,7 @@ export async function createContext(): Promise<ApiContext> {
     jobs,
     session,
     storage,
+    demoAccountEmail: ENV.DEMO_ACCOUNT_EMAIL,
     placeholder:
       ENV.NODE_ENV === "development" ? (await cookies()).get(PLACEHOLDER_COOKIE)?.value : undefined,
   };

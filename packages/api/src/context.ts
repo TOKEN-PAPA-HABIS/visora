@@ -9,6 +9,8 @@ export type Context = {
   /** Hands work to the worker. */
   jobs: Omit<JobQueue, "stop">;
   storage: Storage;
+  /** The account the judges share (docs/env.md). */
+  demoAccountEmail?: string;
   /** The placeholder state a developer chose. The app sets it in local development only. */
   placeholder?: string;
 };

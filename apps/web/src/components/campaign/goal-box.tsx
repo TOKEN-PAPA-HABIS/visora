@@ -3,7 +3,7 @@
 import { isDefinedError } from "@orpc/client";
 import { revalidateLogic, useForm } from "@tanstack/react-form";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { MAX_CAMPAIGNS_PER_MONTH, goalSchema } from "@visora/api/contracts/campaign";
+import { MAX_CAMPAIGNS, goalSchema } from "@visora/api/contracts/campaign";
 import { Alert, AlertAction, AlertTitle } from "@visora/ui/components/alert";
 import { Button } from "@visora/ui/components/button";
 import { FieldError } from "@visora/ui/components/field";
@@ -36,6 +36,8 @@ export function GoalBox() {
         router.push(`/campaigns/${campaignId}`);
         return queryClient.invalidateQueries({ queryKey: orpc.campaign.list.key() });
       },
+      // The quota shown here can be out of date, such as on the demo account, which many people use.
+      onError: () => queryClient.invalidateQueries({ queryKey: orpc.campaign.list.key() }),
     }),
   );
 
@@ -65,6 +67,10 @@ export function GoalBox() {
         : null;
   const failed = start.error && (isDefinedError(start.error) ? start.error.code : "unknown");
   const problem = blocked ?? failed;
+  const period =
+    isDefinedError(start.error) && start.error.code === "CAMPAIGN_LIMIT"
+      ? start.error.data.period
+      : (quota?.period ?? "month");
 
   return (
     <form
@@ -79,7 +85,7 @@ export function GoalBox() {
         <Alert variant={blocked ? "warning" : "danger"}>
           <CircleAlertIcon />
           <AlertTitle className="font-normal">
-            {t(`problems.${problem}`, { limit: MAX_CAMPAIGNS_PER_MONTH })}
+            {t(`problems.${problem}`, { limit: MAX_CAMPAIGNS, period })}
           </AlertTitle>
           {problem === "BRAND_KIT_REQUIRED" && (
             <AlertAction>
@@ -141,7 +147,7 @@ export function GoalBox() {
                     ? t("hintWithKit", { version: brandKit.brandKit.version })
                     : t("hint")}
                   {quota &&
-                    ` ${t("quota", { left: quota.limit - quota.used, limit: quota.limit })}`}
+                    ` ${t("quota", { left: quota.limit - quota.used, limit: quota.limit, period: quota.period })}`}
                 </p>
               )}
 

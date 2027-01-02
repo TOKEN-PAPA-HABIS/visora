@@ -2,7 +2,7 @@ import type { ErrorMap } from "@orpc/server";
 import { z } from "zod";
 
 import { brandKitPartSchema, requiredFileSchema } from "./brand-kit";
-import { MAX_PLAN_ITEMS } from "./campaign";
+import { MAX_PLAN_ITEMS, quotaPeriodSchema } from "./campaign";
 import { MAX_PAST_POSTS, MAX_PRODUCT_PHOTOS, MAX_UPLOAD_BYTES } from "./media";
 
 /**
@@ -40,7 +40,11 @@ export const errors = {
   },
 
   BRAND_KIT_REQUIRED: { status: 409, message: "Approve a brand kit first" },
-  CAMPAIGN_LIMIT: { status: 429, message: "No campaigns left this month" },
+  CAMPAIGN_LIMIT: {
+    status: 429,
+    message: "No campaigns left in this period",
+    data: z.object({ period: quotaPeriodSchema }),
+  },
   CAMPAIGN_NOT_FOUND: { status: 404, message: "No such campaign in this brand" },
   CAMPAIGN_NOT_FAILED: { status: 409, message: "Only a failed plan can be tried again" },
   PLAN_NOT_IN_REVIEW: { status: 409, message: "The plan is not waiting for an approval" },
