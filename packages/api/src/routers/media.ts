@@ -1,9 +1,9 @@
 import type { Database } from "@visora/db";
-import { brand, media } from "@visora/db/schema/brand";
+import { brand, media, product } from "@visora/db/schema/brand";
 import { assetVersion } from "@visora/db/schema/campaign";
 import { readUpload } from "@visora/imaging";
 import { type Storage, TEMPORARY_PREFIX } from "@visora/storage";
-import { and, count, eq, or, sql } from "drizzle-orm";
+import { and, count, eq, exists, isNull, or, sql } from "drizzle-orm";
 import { z } from "zod";
 
 import { mediaKindSchema } from "../contracts/brand";
@@ -36,7 +36,7 @@ function parseUploadId(uploadId: string): Upload | null {
   return parsed.success ? { kind: parsed.data[0], id: parsed.data[1] } : null;
 }
 
-/** The most files of a kind that a **Brand** can have, and the error for one more. */
+/** The most files of a kind that a **Brand** can have (see `countMedia`), and the error for one more. */
 const limits = {
   past_post: { max: MAX_PAST_POSTS, code: "TOO_MANY_PAST_POSTS" },
   product_photo: { max: MAX_PRODUCT_PHOTOS, code: "TOO_MANY_PRODUCT_PHOTOS" },
@@ -53,15 +53,28 @@ async function reachedLimit(db: Pick<Database, "select">, brandId: string, kind:
 const temporaryKey = (brandId: string, { kind, id }: Upload) =>
   `${TEMPORARY_PREFIX}${brandId}/${kind}/${id}`;
 
+/**
+ * How many files of a kind count towards the limit. A checked product photo without a **Product**
+ * does not: a removed **Product** leaves a passed photo behind, and the user no longer sees it.
+ */
 export async function countMedia(
   db: Pick<Database, "select">,
   brandId: string,
   kind: UploadKind,
 ): Promise<number> {
+  const hasProduct = exists(
+    db.select({ id: product.id }).from(product).where(eq(product.photoMediaId, media.id)),
+  );
   const [row] = await db
     .select({ count: count() })
     .from(media)
-    .where(and(eq(media.brandId, brandId), eq(media.kind, kind)));
+    .where(
+      and(
+        eq(media.brandId, brandId),
+        eq(media.kind, kind),
+        kind === "product_photo" ? or(isNull(media.photoProblems), hasProduct) : undefined,
+      ),
+    );
   return row!.count;
 }
 

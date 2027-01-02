@@ -117,14 +117,47 @@ test("a photo that is replaced before it was checked is deleted", async () => {
   expect(storage.files.size).toBe(0);
 });
 
+/** Uploads a photo, and copies its row until the **Brand** has as many as it can have. */
+async function uploadAll(upload: () => Promise<string>) {
+  const first = await upload();
+  const { id: _, ...row } = (await db.query.media.findFirst({ where: { id: first } }))!;
+  const copies = await db
+    .insert(media)
+    .values(Array.from({ length: MAX_PRODUCT_PHOTOS - 1 }, () => row))
+    .returning();
+  return [first, ...copies.map(({ id }) => id)];
+}
+
 test("a brand has a limited number of product photos", async () => {
   const { client, upload } = await seller();
-  const id = await upload();
-  const { id: _, ...row } = (await db.query.media.findFirst({ where: { id } }))!;
-  await db.insert(media).values(Array.from({ length: MAX_PRODUCT_PHOTOS - 1 }, () => row));
+  const [first] = await uploadAll(upload);
   await expect(upload()).rejects.toMatchObject({ code: "TOO_MANY_PRODUCT_PHOTOS" });
-  await client.media.remove({ mediaId: id });
+  await client.media.remove({ mediaId: first! });
   await upload();
+});
+
+test("a removed product makes room for one other product", async () => {
+  const { client, upload, checked, photos } = await seller();
+  const input = { name: "Kopi Susu", priceIdr: null };
+  const products = [];
+  for (const photoMediaId of await uploadAll(upload)) {
+    products.push(await client.product.create({ ...input, photoMediaId }));
+    await checked(photoMediaId, []);
+  }
+  await expect(upload()).rejects.toMatchObject({ code: "TOO_MANY_PRODUCT_PHOTOS" });
+
+  // The photo passed, so it stays for the designs that show it.
+  const { id: productId, photo } = products[0]!;
+  await client.product.remove({ productId });
+  expect(await photos()).toContain(photo.mediaId);
+
+  // Two photos without a product, and room for one.
+  const other = await upload();
+  const results = await Promise.allSettled(
+    [photo.mediaId, other].map((photoMediaId) => client.product.create({ ...input, photoMediaId })),
+  );
+  expect(results.map(({ status }) => status).toSorted()).toEqual(["fulfilled", "rejected"]);
+  expect(await client.product.list()).toHaveLength(MAX_PRODUCT_PHOTOS);
 });
 
 test("a photo belongs to one product", async () => {

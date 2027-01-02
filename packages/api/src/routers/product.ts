@@ -1,11 +1,12 @@
 import type { Session } from "@visora/auth";
 import type { Database } from "@visora/db";
-import { media, product } from "@visora/db/schema/brand";
+import { brand, media, product } from "@visora/db/schema/brand";
 import { and, eq, sql } from "drizzle-orm";
 import { z } from "zod";
 
 import type { Context } from "../context";
 import { pickErrors } from "../contracts/errors";
+import { MAX_PRODUCT_PHOTOS } from "../contracts/media";
 import { type Product, productInputSchema, productSchema } from "../contracts/product";
 import { FOREIGN_KEY_VIOLATION, UNIQUE_VIOLATION, hasDatabaseCode } from "../database-error";
 import { protectedProcedure } from "../index";
@@ -86,6 +87,7 @@ export const productRouter = {
 
   /** Upload the photo first, through `media.requestUpload` with the kind `product_photo`. */
   create: withPhoto
+    .errors(pickErrors("TOO_MANY_PRODUCT_PHOTOS"))
     .input(productInputSchema)
     .output(productSchema)
     .handler(async ({ input, context, errors }) => {
@@ -93,9 +95,15 @@ export const productRouter = {
         .transaction(async (tx) => {
           const photo = await findPhoto(tx, context.session, input.photoMediaId);
           if (!photo) throw errors.MEDIA_NOT_FOUND();
+          const { brandId } = photo;
+          // Not only when uploading: a photo that a removed product left behind is not counted there.
+          await tx.select().from(brand).where(eq(brand.id, brandId)).for("update");
+          if ((await tx.$count(product, eq(product.brandId, brandId))) >= MAX_PRODUCT_PHOTOS) {
+            throw errors.TOO_MANY_PRODUCT_PHOTOS();
+          }
           const [row] = await tx
             .insert(product)
-            .values({ ...input, brandId: photo.brandId })
+            .values({ ...input, brandId })
             .returning({ id: product.id });
           return row!;
         })
