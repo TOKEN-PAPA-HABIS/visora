@@ -233,7 +233,7 @@ erDiagram
 
 - **Campaign stage** (goal, plan, design, review, export) is computed from the campaign's approvals and asset statuses.
 - **Quota** usage for the current period:
-  - campaigns: `campaign` rows the account created in the period that have a **Plan**;
+  - campaigns: `campaign` rows the account created in the period that have a **Plan**, or whose first plan is still being made;
   - assets: `asset_version` rows with `reason = initial` rendered in the period. Planned but never generated assets do not count; discarded ones still do, because the image cost was spent.
-  - The period is the calendar month, or the calendar day for the account whose email matches `DEMO_ACCOUNT_EMAIL` (declared in `.env.schema` when quotas are built).
+  - The period is the calendar month in Jakarta time, or the calendar day there for the account whose email matches `DEMO_ACCOUNT_EMAIL` (only production sets it, `docs/env.md`).
 - **Home activity log**: a union of decided approvals, notable agent steps and exports, newest first. Add an `activity` table only if this query becomes too slow.

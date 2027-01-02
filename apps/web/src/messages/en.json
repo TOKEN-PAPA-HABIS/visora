@@ -364,7 +364,7 @@
     "submit": "Make a plan",
     "hint": "Designs are made only after you approve the plan.",
     "hintWithKit": "Uses Brand Kit v{version}. Designs are made only after you approve the plan.",
-    "quota": "{left} of {limit} campaigns left this month.",
+    "quota": "{left} of {limit} campaigns left {period, select, day {today} other {this month}}.",
     "tooShort": "Write what content you need first. Example: 20% off iced coffee, 12–14 Dec.",
     "examplesLabel": "Example goals",
     "examples": {
@@ -374,7 +374,7 @@
     },
     "problems": {
       "BRAND_KIT_REQUIRED": "Approve your Brand Kit first. The agent uses its colours, fonts and tone of voice to make the plan.",
-      "CAMPAIGN_LIMIT": "You have used all {limit} campaigns for this month. You can make new ones next month.",
+      "CAMPAIGN_LIMIT": "You have used all {limit} campaigns for {period, select, day {today. You can make new ones tomorrow.} other {this month. You can make new ones next month.}}",
       "unknown": "We could not start the campaign. Check your internet connection, then try again."
     },
     "openBrandKit": "Set up Brand Kit"
@@ -503,7 +503,7 @@
         "pausedTitle": "Planning is paused",
         "savedNote": "Your request is saved.",
         "failedTitle": "Could not make the plan",
-        "failedNote": "Your request is saved and your monthly quota was not used.",
+        "failedNote": "Your request is saved and your quota was not used.",
         "declinedTitle": "Needs another request",
         "declinedText": "Visora makes promotional content for your brand. Write a new request on the left, for example “20% off the whole menu, 3 days from Friday”."
       },

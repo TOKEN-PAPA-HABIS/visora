@@ -2,6 +2,8 @@
 
 Better Auth `1.7.30`, with email and password enabled, the Drizzle adapter (relations v2) and the `nextCookies` plugin. It is configured in `packages/auth/src/index.ts` (`createAuth`) and instantiated in `apps/web/src/services.ts`.
 
+`/change-password` is switched off: no screen uses it, and the password of the judges' demo account is public. Switch it on only together with a rule that leaves that account out.
+
 ## Getting the session
 
 | Where                     | How                                                                                                            |

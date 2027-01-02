@@ -8,7 +8,7 @@ import { createDesign } from "@visora/design-doc";
 import { sampleBrand } from "@visora/design-doc/samples";
 import type { AssetCopy } from "@visora/design-doc/schema";
 import { afterAll, beforeAll, expect, test } from "bun:test";
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 
 import type { PlanItemInput } from "../src/contracts/campaign";
 import { noQueue, signedInClient } from "./client";
@@ -23,16 +23,22 @@ afterAll(() => database.drop());
 
 const GOAL = "Diskon 20% semua kopi susu";
 
-async function seller({ approvedKit = true } = {}) {
+async function seller({ approvedKit = true, demo = false } = {}) {
   const queued: string[] = [];
-  const client = await signedInClient(db, {
-    jobs: {
-      ...noQueue,
-      enqueueRun: async (_, runId) => void queued.push(runId),
-      enqueueExport: async (_, exportId) => void queued.push(exportId),
-      enqueueEdit: async (_, versionId) => void queued.push(versionId),
+  const email = `${crypto.randomUUID()}@example.com`;
+  const client = await signedInClient(
+    db,
+    {
+      demoAccountEmail: demo ? email : "demo@example.com",
+      jobs: {
+        ...noQueue,
+        enqueueRun: async (_, runId) => void queued.push(runId),
+        enqueueExport: async (_, exportId) => void queued.push(exportId),
+        enqueueEdit: async (_, versionId) => void queued.push(versionId),
+      },
     },
-  });
+    email,
+  );
   const { id: brandId } = await client.brand.save({
     name: "Kopi Senja",
     category: "food_drink",
@@ -174,6 +180,31 @@ test("a campaign that never got a plan does not count towards the limit of the m
   await expect(client.campaign.retry({ campaignId: ids[0]! })).rejects.toMatchObject({
     code: "CAMPAIGN_LIMIT",
   });
+});
+
+test("the demo account gets new campaigns the next day, another account the next month", async () => {
+  // Yesterday in Jakarta. On the first of a month that is also last month, for both accounts.
+  const yesterday = sql`(date_trunc('day', now() at time zone 'Asia/Jakarta') at time zone 'Asia/Jakarta') - interval '1 minute'`;
+  const [{ sameMonth }] = (
+    await db.execute<{ sameMonth: boolean }>(
+      sql`select extract(day from now() at time zone 'Asia/Jakarta') > 1 as "sameMonth"`,
+    )
+  ).rows as [{ sameMonth: boolean }];
+
+  for (const demo of [true, false]) {
+    const { client, brandId } = await seller({ demo });
+    const period = demo ? "day" : "month";
+    for (let i = 0; i < 5; i++) await client.campaign.start({ goal: GOAL });
+    await expect(client.campaign.start({ goal: GOAL })).rejects.toMatchObject({
+      code: "CAMPAIGN_LIMIT",
+      data: { period },
+    });
+
+    await db.update(campaign).set({ createdAt: yesterday }).where(eq(campaign.brandId, brandId));
+    const used = !demo && sameMonth ? 5 : 0;
+    expect(await client.campaign.list()).toMatchObject({ quota: { used, limit: 5, period } });
+    if (used === 0) await client.campaign.start({ goal: GOAL });
+  }
 });
 
 test("a failed plan is tried again, with another goal", async () => {

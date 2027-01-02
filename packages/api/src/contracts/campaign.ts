@@ -13,7 +13,11 @@ import { agentRunErrorSchema, agentRunProgressSchema, planStepSchema } from "./a
 
 export * from "@visora/db/values/campaign";
 
-export const MAX_CAMPAIGNS_PER_MONTH = 5;
+/** How many campaigns an account can make in one **Quota** period. */
+export const MAX_CAMPAIGNS = 5;
+/** A month, or a day for the demo account that the judges share. Both in Jakarta time. */
+export const quotaPeriodSchema = z.enum(["month", "day"]);
+export type QuotaPeriod = z.infer<typeof quotaPeriodSchema>;
 /** How often a user can send a **Plan** back with a note. */
 export const MAX_PLAN_CHANGES = 2;
 
@@ -180,5 +184,9 @@ export const campaignListSchema = z.object({
       updatedAt: z.date(),
     }),
   ),
-  quota: z.object({ used: z.int().nonnegative(), limit: z.int().positive() }),
+  quota: z.object({
+    used: z.int().nonnegative(),
+    limit: z.int().positive(),
+    period: quotaPeriodSchema,
+  }),
 });

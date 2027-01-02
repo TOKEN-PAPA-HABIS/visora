@@ -364,7 +364,7 @@
     "submit": "Susun rencana",
     "hint": "Desain baru dibuat setelah Anda menyetujui rencananya.",
     "hintWithKit": "Pakai Brand Kit v{version}. Desain baru dibuat setelah Anda menyetujui rencananya.",
-    "quota": "Sisa {left} dari {limit} kampanye bulan ini.",
+    "quota": "Sisa {left} dari {limit} kampanye {period, select, day {hari ini} other {bulan ini}}.",
     "tooShort": "Tulis dulu konten yang Anda butuhkan. Contoh: diskon 20% kopi susu, 12–14 Des.",
     "examplesLabel": "Contoh kebutuhan konten",
     "examples": {
@@ -374,7 +374,7 @@
     },
     "problems": {
       "BRAND_KIT_REQUIRED": "Setujui Brand Kit Anda dulu. Agen memakai warna, font, dan gaya bahasanya untuk menyusun rencana.",
-      "CAMPAIGN_LIMIT": "Jatah {limit} kampanye bulan ini sudah terpakai. Anda bisa membuat kampanye lagi bulan depan.",
+      "CAMPAIGN_LIMIT": "Jatah {limit} kampanye {period, select, day {hari ini sudah terpakai. Anda bisa membuat kampanye lagi besok.} other {bulan ini sudah terpakai. Anda bisa membuat kampanye lagi bulan depan.}}",
       "unknown": "Kami tidak bisa memulai kampanye. Periksa koneksi internet, lalu coba lagi."
     },
     "openBrandKit": "Siapkan Brand Kit"

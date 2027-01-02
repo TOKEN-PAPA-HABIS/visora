@@ -1,5 +1,5 @@
 import { ORPCError } from "@orpc/client";
-import { MAX_CAMPAIGNS_PER_MONTH, MAX_REVISIONS } from "@visora/api/contracts/campaign";
+import { MAX_CAMPAIGNS, MAX_REVISIONS } from "@visora/api/contracts/campaign";
 import { useTranslations } from "next-intl";
 
 /** What to tell the user when a change to the campaign failed. */
@@ -14,7 +14,10 @@ export function useProblemText() {
     }
     switch (error.code) {
       case "CAMPAIGN_LIMIT":
-        return t("goalBox.problems.CAMPAIGN_LIMIT", { limit: MAX_CAMPAIGNS_PER_MONTH });
+        return t("goalBox.problems.CAMPAIGN_LIMIT", {
+          limit: MAX_CAMPAIGNS,
+          period: error.data.period,
+        });
       case "REVISION_LIMIT":
         return t("campaign.designs.hints.noRevisions", { limit: MAX_REVISIONS });
       case "TEXT_TOO_LONG":

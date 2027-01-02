@@ -29,6 +29,9 @@ export function createAuth(env: AuthConfig, database: Database) {
     }),
     trustedOrigins: [env.BETTER_AUTH_URL],
     emailAndPassword: { enabled: true },
+    // No screen uses it, and the password of the judges' demo account is public: anyone could lock
+    // the others out.
+    disabledPaths: ["/change-password"],
     user: {
       additionalFields: {
         displayLanguage: languageField,
