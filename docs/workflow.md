@@ -8,8 +8,8 @@ How work moves from an idea to a merged PR. Specs and tickets live in GitHub Iss
 | ------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Product owner and designer (Bima)    | The backlog's content and priorities, Figma, accepting finished features                                                                                 |
 | Lead developer and architect (Zacky) | Specs, issues, data contracts, the agent and worker, storage and imaging, backgrounds, the design format, PNG rendering, deployment, ADRs, reviewing PRs |
-| Full-stack developer (Nawaf)         | The interview summary and the sample brands for the demo; further work as the backlog assigns it                                                         |
-| Full-stack developer (Anggara)       | App shell, onboarding, products and Media, Layouts, approval cards, agent panel, review, export, calendar                                                |
+| Full-stack developer (Nawaf)         | Tests with odd input, the README, the demo account, the trial with sellers. Before 2027: the interview summary and the sample brands                     |
+| Full-stack developer (Anggara)       | The content calendar, the public page, screen bugs, Windows, the final check on phones. Before 2027: the app's screens                                   |
 
 ## From backlog to PR
 

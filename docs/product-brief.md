@@ -208,7 +208,7 @@ Model names come from env (`AGENT_MODEL`, `QC_MODEL`, `IMAGE_PROVIDER`, `IMAGE_M
 
 | Role                              | Prod / demo                                                                                        | Dev                                        |
 | --------------------------------- | -------------------------------------------------------------------------------------------------- | ------------------------------------------ |
-| Agent brain                       | Claude Opus 5.5 (`claude-opus-5-5`)                                                                | A cheaper Claude model                     |
+| Agent brain                       | Claude Sonnet 5.6 (`claude-sonnet-5-6`), the same as staging [DECIDED 2027-01-01]                  | Same                                       |
 | QC (photos, spelling, stray text) | Claude Haiku 5.5 (`claude-haiku-5-5`)                                                              | Same                                       |
 | Backgrounds                       | FLUX 3.1 Image, mode Fast, through Cloudflare (`flux-3.1-image`); without credit `flux-2-klein-4b` | `stub`, or `flux-2-klein-4b` on Cloudflare |
 
@@ -552,9 +552,9 @@ The official competition deployment runs on the **owner's VPS** (Docker Compose 
 
   `bun run dev` or `db:down` can therefore never touch the judges' demo data.
 
-- **HTTPS**: Caddy `reverse_proxy` from an app subdomain to `127.0.0.1:3100`. The RustFS S3 API gets a second subdomain, so browsers use presigned GET/PUT directly while buckets stay private. The domain is **[OPEN]**.
+- **HTTPS**: Caddy `reverse_proxy` from an app subdomain to `127.0.0.1:3100`. The RustFS S3 API gets a second subdomain, so browsers use presigned GET/PUT directly while buckets stay private. The domains are `visora.rugefx.dev` and `visora-files.rugefx.dev` [DECIDED 2027-01-01].
 - **Staging** [DONE 2026-12-23]: `visora-staging.rugefx.dev`, behind a shared password, for previews within the team (`docs/deploy.md`).
-- **Deploy**: every merge to `main` that passes `check` triggers a GitHub Actions `deploy` job. It SSHes into the VPS with a dedicated deploy key and runs `git pull`, then `docker compose up -d --build`, then the migration as a one-shot service. The deployed version therefore always matches `main`, and the video.
+- **Deploy** [DONE 2027-01-02]: by hand, following `docs/deploy.md` (ADR 0017).
 - **Database**: Postgres 18 in compose, with a daily `pg_dump` via cron, keeping the last 7.
 - **Secrets**: prod API keys live only in the prod `.env` on the VPS and are never shared with members' dev keys.
 
@@ -634,7 +634,6 @@ The team backlog (Google Sheets) groups work by week; `docs/workflow.md` explain
 
 | Item                    | Note                                                                                                                                                                                                                                                                              |
 | ----------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Prod domain             | Pick it, then set up the Caddy subdomains (section 9)                                                                                                                                                                                                                             |
 | Re-read limit           | Is 3 "Baca ulang" per day right? Decide from measured cost per read, and whether it should count towards the quota                                                                                                                                                                |
 | Cut-out quality         | Two drinks in clear glasses came out clean, two bags of food held in a hand did not (2026-12-24). Food on plates and in bowls did, also from above (2026-12-26). The **Photo check** rejects the rest. Still to test: a labelled package, more snacks in clear plastic (ADR 0012) |
 | Problem validation data | Interview 5 to 10 online sellers (optional, strengthens the 20% problem criterion)                                                                                                                                                                                                |

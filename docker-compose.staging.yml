@@ -1,5 +1,6 @@
 # The team preview at https://visora-staging.rugefx.dev. See docs/deploy.md.
 # Run it from its own checkout, never from the one you develop in.
+# docker-compose.production.yml extends these services, so a change here reaches production too.
 name: visora-staging
 
 services:
